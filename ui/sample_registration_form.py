@@ -44,7 +44,8 @@ class SampleRegistrationForm(QDialog):
     def _update_state(self):
         pattern = self.get_pattern()
         if pattern is not None:
-            self.pattern_info.setText(f"{len(pattern.joints)} joints, {pattern.frame_count} frames,"
+            self.pattern_info.setText(f"{pattern.description}\n"
+                                      f"{len(pattern.joints)} joints, {pattern.frame_count} frames,"
                                       f" registered {pattern.registered_at}")
         else:
             self.pattern_info.setText("")

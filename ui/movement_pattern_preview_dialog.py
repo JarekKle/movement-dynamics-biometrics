@@ -8,9 +8,10 @@ from ui.skeleton_playbak_player import SkeletonPlaybackPlayer
 class MovementPatternPreviewDialog(QDialog):
     def __init__(self, skeleton_renderer, skeleton_image_recording, movement_name, parent=None,
                  question="Register this recording as a new movement pattern?",
-                 accept_text="Register pattern", reject_text="Discard", title="Movement pattern preview"):
+                 accept_text="Register pattern", reject_text="Discard", title="Movement pattern preview",
+                 description=None):
         super().__init__(parent)
-        self.setWindowTitle("Movement pattern preview")
+        self.setWindowTitle(title)
         self.setMinimumSize(640, 480)
 
         self.player = SkeletonPlaybackPlayer(skeleton_renderer, parent=self)
@@ -18,6 +19,11 @@ class MovementPatternPreviewDialog(QDialog):
 
         title_label = QLabel(f"Movement: {movement_name}")
         title_label.setObjectName("movementNameLabel")
+
+        self.description_label = QLabel(description or "")
+        self.description_label.setObjectName("movementDescriptionLabel")
+        self.description_label.setWordWrap(True)
+        self.description_label.setVisible(bool(description))
 
         self.image_label = CameraLabel()
         self.image_label.setObjectName("cameraView")
@@ -50,6 +56,7 @@ class MovementPatternPreviewDialog(QDialog):
 
         layout = QVBoxLayout(self)
         layout.addWidget(title_label)
+        layout.addWidget(self.description_label)
         layout.addWidget(self.image_label, stretch=1)
         layout.addWidget(info_label)
         layout.addWidget(self.button_box)

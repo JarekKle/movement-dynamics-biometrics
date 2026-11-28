@@ -43,6 +43,7 @@ QLabel#cameraView {{ background: #000; border: 1px solid {COLORS['border']}; col
 QTextEdit#featuresView {{ font-family: Consolas, "Courier New", monospace; }}
 QLabel#statusLabel {{ color: {COLORS['muted']}; padding: 2px 4px; }}
 QLabel#movementNameLabel {{ font-size: 13pt; font-weight: bold; padding: 0 8px; }}
+QLabel#movementDescriptionLabel {{ font-size: 12pt; color: {COLORS['text']}; padding 0 8px 6px 8px; }}
 """
 
 

@@ -11,6 +11,7 @@ class RegistrationUserInput(QDialog):
         self.parent = parent
         self.setWindowTitle("Movement registration")
         self.movement_name = None
+        self.movement_description = None
         self.username = None
         self.action = None
         self.pattern = None
@@ -34,7 +35,14 @@ class RegistrationUserInput(QDialog):
         if not name:
             QMessageBox.warning(self, "Invalid name", "Please provide a movement name.")
             return
+        description, ok = QInputDialog.getMultiLineText(
+            self, "Enter movement description",
+            "Instruction shown to the person recording samples\n(ex. Wave your left hand five times):")
+        if not ok:
+            return
+        description = description.strip() or None
         self.movement_name = name
+        self.movement_description = description
         self.action = RecordingAction.REGISTER
         self.accept()
         self.ask_for_enabled_joints()

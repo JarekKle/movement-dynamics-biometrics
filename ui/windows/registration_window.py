@@ -22,6 +22,7 @@ class RegistrationWindow(QWidget):
         super().__init__()
         self.app_manager = app_manager
         self.movement_name = None
+        self.movement_description = None
         self.username = None
         self.action = None
         self.layout = QVBoxLayout()
@@ -277,9 +278,12 @@ class RegistrationWindow(QWidget):
                                     f"Movement pattern '{dialog.movement_name} already exists.")
                 return False
         self.movement_name = dialog.movement_name
+        self.movement_description = dialog.movement_description
         self.username = dialog.username
         self.action = dialog.action
         self.pattern = dialog.pattern
+        if self.action == RecordingAction.RECREATE and self.pattern is not None:
+            self.movement_description = self.pattern.description
         self.sample_count = dialog.sample_count
         self.samples = []
         self.session_id = None
@@ -323,6 +327,8 @@ class RegistrationWindow(QWidget):
             "username": self.username,
             "joints": selected_joints,
         }
+        if self.action == RecordingAction.REGISTER:
+            metadata["movement_description"] = self.movement_description
         if self.action == RecordingAction.RECREATE:
             metadata["session_id"] = self.session_id
             metadata["sample_index"] = len(self.samples) + 1
@@ -342,7 +348,7 @@ class RegistrationWindow(QWidget):
     def review_recording(self, recording, skeleton_image_recording):
         self.timer.stop()
         dialog = MovementPatternPreviewDialog(self.app_manager.skeleton_renderer, skeleton_image_recording,
-                                             self.movement_name, self)
+                                             self.movement_name, self, description=self.movement_description)
         accepted = dialog.exec()
         self.timer.start(1000 // self.fps)
         if not accepted:
@@ -350,7 +356,7 @@ class RegistrationWindow(QWidget):
             return
         try:
             pattern_count = self.app_manager.register_movement_pattern(self.movement_name, recording,
-                                                                       skeleton_image_recording)
+                                                                       skeleton_image_recording, self.movement_description)
         except (OSError, ValueError) as error:
             QMessageBox.critical(self, "Cannot register movement pattern", str(error))
             return
@@ -368,7 +374,8 @@ class RegistrationWindow(QWidget):
                                              self.movement_name, self,
                                               question=f"Keep this recording as a valid sample?",
                                               accept_text="Keep sample", reject_text="Record again",
-                                              title="Movement sample preview")
+                                              title="Movement sample preview",
+                                              description=self.movement_description)
         accepted = dialog.exec()
         self.timer.start(1000 // self.fps)
         if not accepted:
@@ -391,7 +398,7 @@ class RegistrationWindow(QWidget):
             QMessageBox.critical(self, "Cannot save movement samples", str(error))
             return
         QMessageBox.information(self, "Movement samples saved",
-                                f"{saved_count} sample{saved_count > 0 : 's' ? ''} of movement '{self.movement_name}")
+                                f"{saved_count} sample{'s' if saved_count != 1 else ''} of movement '{self.movement_name}")
         self.samples = []
         self.app_manager.show_menu_window()
 
@@ -406,7 +413,7 @@ class RegistrationWindow(QWidget):
         self.timer.stop()
         dialog = MovementPatternPreviewDialog(self.app_manager.skeleton_renderer, pattern_recording,
                                              self.movement_name, self, question=None, accept_text=None,
-                                              title="Movement pattern")
+                                              title="Movement pattern", description=self.movement_description)
         dialog.exec()
         self.timer.start(1000 // self.fps)
 
@@ -414,7 +421,7 @@ class RegistrationWindow(QWidget):
         if self.action == RecordingAction.RECREATE and self.samples:
             answer = QMessageBox.question(
                 self, "Unsaved samples",
-                f"{len(self.samples)} sample{len(self.samples) > 0 : 's' ? ''} have not been saved. Save them before leaving?",
+                f"{len(self.samples)} sample{'s' if len(self.samples) != 1 else ''} have not been saved. Save them before leaving?",
                 QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Discard
                 | QMessageBox.StandardButton.Cancel,
                 QMessageBox.StandardButton.Save)
