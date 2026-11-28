@@ -1,5 +1,6 @@
 from PyQt6.QtWidgets import QApplication
 
+from application import app_paths
 from application.app_config import ConfigRepository
 from biometric.feature_extractor_mock import FeatureExtractorMock
 from generators.mock_frames_generator import MockFramesGenerator
@@ -37,7 +38,7 @@ import sys
 def start_window():
     app = QApplication(sys.argv)
     apply_dark_theme(app)
-    window = AppManager(ConfigRepository("config.json"))
+    window = AppManager(ConfigRepository(str(app_paths.get_config_path())))
     window.show()
     window.showMaximized()
     sys.excepthook = handle_exception

@@ -3,6 +3,7 @@ from PyQt6.QtWidgets import QWidget, QCheckBox, QSpinBox, QFormLayout, QLineEdit
 
 from application.app_config import MIN_FPS, MAX_FPS, AppConfig, SourceConfig, DisplayConfig, RecordingConfig, \
     MIN_SAMPLES_PER_SESSION, MAX_SAMPLES_PER_SESSION
+from application.app_paths import resolve_data_path, to_config_path
 
 
 class DoubleInput(QDoubleSpinBox):
@@ -131,9 +132,10 @@ class ConfigWindow(QWidget):
             field.setEnabled(is_enabled)
 
     def choose_directory(self):
-        path = QFileDialog.getExistingDirectory(self, "Recording directory", self.directory.text())
+        start_dir = str(resolve_data_path(self.directory.text() or "recordings"))
+        path = QFileDialog.getExistingDirectory(self, "Recording directory", start_dir)
         if path:
-            self.directory.setText(path)
+            self.directory.setText(to_config_path(path))
 
     def read_input_values(self) -> AppConfig:
         curr_config = self.app_manager.config

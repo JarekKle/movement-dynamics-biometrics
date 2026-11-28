@@ -2,6 +2,9 @@ from PyQt6.QtGui import QPixmap
 from PyQt6.QtWidgets import QDialog, QDialogButtonBox, QLabel, QVBoxLayout, QCheckBox, QWidget, QHBoxLayout
 from PyQt6.QtCore import Qt
 
+from application.app_paths import resource_path
+
+
 class KinectJointSelectionDialog(QDialog):
 
     def __init__(self, joint_translation_map, joint_selection_map, segment_joints_map, parent=None):
@@ -44,7 +47,7 @@ class KinectJointSelectionDialog(QDialog):
         self.canvas.setFixedSize(400,600)
 
         self.image_label = QLabel(self.canvas)
-        pixmap = QPixmap('assets/human.png').scaled(
+        pixmap = QPixmap(str(resource_path('assets/human.png'))).scaled(
             400, 600,
             Qt.AspectRatioMode.KeepAspectRatio,
             Qt.TransformationMode.SmoothTransformation

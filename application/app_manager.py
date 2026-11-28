@@ -7,6 +7,7 @@ from enum import Enum
 from PyQt6.QtWidgets import QStackedWidget, QWidget, QVBoxLayout, QMessageBox
 
 from application.app_config import ConfigRepository, AppConfig
+from application.app_paths import resolve_data_path
 from application.movement_pattern_repository import MovementPatternRepository
 from biometric.biometric_system import BiometricSystem
 from domain.movement.kinect.kinect_skeleton_model import KinectSkeletonModel
@@ -58,8 +59,8 @@ class AppManager(QWidget):
         self.source_controller = SourceController(self.source, self.skeleton_renderer, src_conf.dynamic_tracking,
                                                   src_conf.allow_inferred, self.joint_selection_map)
 
-        self.recording_repository = JsonRecordingRepository(rec_conf.directory)
-        self.movement_pattern_repository = MovementPatternRepository(rec_conf.directory)
+        self.recording_repository = JsonRecordingRepository(str(resolve_data_path(rec_conf.directory)))
+        self.movement_pattern_repository = MovementPatternRepository(str(resolve_data_path(rec_conf.directory)))
         self.recording_controller = RecordingController(self.source_controller, self.recording_repository)
         self.recording_controller.configure(rec_conf)
 
@@ -289,8 +290,8 @@ class AppManager(QWidget):
         self.biometric_system.set_allow_inferred(src_conf.allow_inferred)
         self.source_controller.configure(allow_inferred=src_conf.allow_inferred, dynamic_tracking=src_conf.dynamic_tracking)
         self.skeleton_renderer.configure(src_conf.allow_inferred)
-        self.recording_repository.set_directory(rec_conf.directory)
-        self.movement_pattern_repository.set_directory(rec_conf.directory)
+        self.recording_repository.set_directory(str(resolve_data_path(rec_conf.directory)))
+        self.movement_pattern_repository.set_directory(str(resolve_data_path(rec_conf.directory)))
         self.recording_controller.configure(rec_conf)
         windows = [self.movement_testing_window, self.registration_window]
         for window in windows:
@@ -314,7 +315,7 @@ class AppManager(QWidget):
     def get_movement_pattern_count(self):
         return self.movement_pattern_repository.get_pattern_count()
 
-    def register_movement_pattern(self, movement_name, recording, skeleton_image_recording):
+    def register_movement_pattern(self, movement_name, recording, skeleton_image_recording, description=None):
         if self.movement_pattern_repository.contains(movement_name):
             raise ValueError(f"Movement pattern '{movement_name}' is already registered.")
         self.save_recording(recording)
@@ -326,8 +327,10 @@ class AppManager(QWidget):
             joints=list(recording.metadata.get("joints", [])),
             sample_rate=recording.sample_rate,
             frame_count=len(recording.frames),
-            registered_at=datetime.now().isoformat(timespec="seconds")
+            registered_at=datetime.now().isoformat(timespec="seconds"),
         )
+        if description:
+            pattern.description = description
         self.movement_pattern_repository.add_pattern(pattern)
         return self.movement_pattern_repository.get_pattern_count()
 
