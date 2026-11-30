@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+import logging
 import os
 from datetime import datetime
 from enum import Enum
@@ -9,6 +11,7 @@ from PyQt6.QtWidgets import QStackedWidget, QWidget, QVBoxLayout, QMessageBox
 from application.app_config import ConfigRepository, AppConfig
 from application.app_paths import resolve_data_path
 from application.movement_pattern_repository import MovementPatternRepository
+from application.movement_sample_repository import MovementSampleRepository
 from biometric.biometric_system import BiometricSystem
 from domain.movement.kinect.kinect_skeleton_model import KinectSkeletonModel
 from application.json_recording_repository import JsonRecordingRepository
@@ -22,6 +25,7 @@ from sources.source_registry import SourceRegistry
 from ui.windows.classification_window import ClassificationWindow
 from ui.kinect_joint_selection_dialog import KinectJointSelectionDialog
 from ui.windows.config_window import ConfigWindow
+from ui.windows.data_browse_window import DataBrowseWindow
 from ui.windows.menu_window import MenuWindow
 from ui.windows.movement_testing_window import MovementTestingWindow
 from ui.windows.registration_window import RegistrationWindow
@@ -32,8 +36,10 @@ class AppStates(Enum):
     REGISTRATION = 1,
     CLASSIFICATION = 2,
     TESTING = 3,
-    CONFIG = 4
+    CONFIG = 4,
+    DATA = 5
 
+logger = logging.getLogger("movement_biometrics")
 
 class AppManager(QWidget):
     def __init__(self, config_repository: ConfigRepository):
@@ -63,7 +69,8 @@ class AppManager(QWidget):
         self.movement_pattern_repository = MovementPatternRepository(str(resolve_data_path(rec_conf.directory)))
         self.recording_controller = RecordingController(self.source_controller, self.recording_repository)
         self.recording_controller.configure(rec_conf)
-
+        self.movement_sample_repository = MovementSampleRepository(str(resolve_data_path(rec_conf.directory)))
+        self.validate_sample_index()
         self.recording_controller.recording_finished.connect(self.handle_recording_finish)
         self.menu_window = MenuWindow(self)
         self._app_state = AppStates.MENU
@@ -72,6 +79,7 @@ class AppManager(QWidget):
         self.classification_window = None
         self.classification_results_page = None
         self.config_window = None
+        self.data_browse_window = None
 
         self.stack.addWidget(self.menu_window)
 
@@ -154,14 +162,14 @@ class AppManager(QWidget):
         self._app_state = AppStates.TESTING
         self.source_controller.source.open()
 
-    def show_registration_window(self):
+    def show_registration_window(self, action=None):
         """
         Sets currently displayed window to Registration window and changed app's state to AppStates.REGISTRATION
         """
         if self.registration_window is None:
             self.registration_window = RegistrationWindow(self)
             self.stack.addWidget(self.registration_window)
-        if not self.registration_window.get_user_input():
+        if not self.registration_window.get_user_input(action):
             return
         self.stack.setCurrentWidget(self.registration_window)
         self._app_state = AppStates.REGISTRATION
@@ -190,6 +198,19 @@ class AppManager(QWidget):
             self.stack.addWidget(self.config_window)
         self.stack.setCurrentWidget(self.config_window)
         self._app_state = AppStates.CONFIG
+
+    def show_data_browse_window(self):
+        if self._is_recording_active():
+            return
+        self.source_controller.source.close()
+        if self.data_browse_window is None:
+            self.data_browse_window = DataBrowseWindow(self)
+            self.stack.addWidget(self.data_browse_window)
+        self.stack.setCurrentWidget(self.data_browse_window)
+        self._app_state = AppStates.DATA
+    def show_about_window(self):
+        pass
+
     def get_new_frame(self, target_size=None):
         """
         Receives new frame from a source controller and passes it to recording controller, if currently recording.
@@ -292,6 +313,7 @@ class AppManager(QWidget):
         self.skeleton_renderer.configure(src_conf.allow_inferred)
         self.recording_repository.set_directory(str(resolve_data_path(rec_conf.directory)))
         self.movement_pattern_repository.set_directory(str(resolve_data_path(rec_conf.directory)))
+        self.validate_sample_index()
         self.recording_controller.configure(rec_conf)
         windows = [self.movement_testing_window, self.registration_window]
         for window in windows:
@@ -365,7 +387,60 @@ class AppManager(QWidget):
         self.source_controller.set_joint_selection_map(self.joint_selection_map)
 
     def save_movement_samples(self, samples):
+        indexes = []
         for recording, skeleton_image_recording in samples:
             self.save_recording(recording)
             self.save_recording(skeleton_image_recording)
+            indexes.append(MovementSampleRepository.get_sample_from_recording(recording, skeleton_image_recording))
+        try:
+            self.movement_sample_repository.add_samples(indexes)
+        except ValueError as error:
+            logger.warning("%s Rebuilding the index.", error)
+            self._rebuild_sample_index()
         return len(samples)
+
+    def get_sample_recording_directories(self):
+        directory = self.recording_repository.directory
+        return [os.path.join(directory, "movement_recordings"), directory]
+
+    def _rebuild_sample_index(self):
+        return self.movement_sample_repository.remake_sample_file_from_recordings(self.get_sample_recording_directories())
+
+    def validate_sample_index(self):
+        if self.movement_sample_repository.is_index_exist():
+            return
+        try:
+            self._rebuild_sample_index()
+        except OSError as error:
+            logger.warning("Cannot build the movement sample index: %s", error)
+
+
+
+    def get_dataset_summary(self):
+        patterns = self.movement_pattern_repository.load_patterns()
+        summary = self.movement_sample_repository.get_summary()
+        last_session = summary["last_session"]
+        return {
+            "patterns": len(patterns),
+            "samples": summary["samples"],
+            "users": summary["users"],
+            "last_session": last_session.timestamp() if last_session is not None else None,
+        }
+
+    def get_movement_samples(self):
+        return self.movement_sample_repository.load_samples()
+
+    def get_all_sample_ids(self):
+        samples = self.get_movement_samples()
+        return [sample.recording_id for sample in samples]
+
+    def get_sample_data_by_id(self, id):
+        try:
+            raw = self.recording_repository.load_raw_recording(id)
+            return raw
+        except ValueError as error:
+            QMessageBox.critical(self, "Damaged recording", str(error))
+            return
+        if raw is None:
+            QMessageBox.warning(self, "Missing recording", f"Recording {recording_id} does not exist.")
+            return
