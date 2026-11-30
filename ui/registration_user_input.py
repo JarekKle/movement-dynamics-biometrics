@@ -6,8 +6,9 @@ from ui.sample_registration_form import SampleRegistrationForm
 
 
 class RegistrationUserInput(QDialog):
-    def __init__(self, parent):
+    def __init__(self, parent, action=None):
         super().__init__(parent)
+        self.requested_action = action
         self.parent = parent
         self.setWindowTitle("Movement registration")
         self.movement_name = None
@@ -27,6 +28,16 @@ class RegistrationUserInput(QDialog):
         layout.addWidget(self.btn_register)
         layout.addWidget(self.btn_recreate)
 
+    def run(self, action=None):
+        action = action if action is not None else self.requested_action
+        if action == RecordingAction.REGISTER:
+            self.ask_for_movement_name()
+            return self.action == RecordingAction.REGISTER
+        if action == RecordingAction.RECREATE:
+            self.ask_for_username()
+            return self.action == RecordingAction.RECREATE
+        return bool(self.exec())
+    
     def ask_for_movement_name(self):
         name, ok = QInputDialog.getText(self,"Enter movement name","Movement name (ex. left hand wave, running in place):")
         if not ok:

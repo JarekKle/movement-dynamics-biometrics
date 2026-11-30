@@ -5,6 +5,8 @@ import tempfile
 from pathlib import Path
 
 APP_NAME = "MovementBiometrics"
+APP_DISPLAY_NAME = "Movement Dynamics Biometrics"
+APP_VERSION = "1.0.0"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 def resource_path(relative):

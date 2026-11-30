@@ -263,10 +263,11 @@ class RegistrationWindow(QWidget):
             self.text.setHtml(panel)
             self._last_panel = panel
 
-    def get_user_input(self):
+    def get_user_input(self, action=None):
         dialog = RegistrationUserInput(self)
-        if not dialog.exec():
+        if not dialog.run(action):
             return False
+
         if dialog.action == RecordingAction.REGISTER:
             try:
                 is_movement_registered = self.app_manager.is_movement_pattern_registered(dialog.movement_name)
