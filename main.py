@@ -27,7 +27,7 @@ import sys
 
 import traceback
 
-logger = logging.getLogger("movement_biometrycs")
+logger = logging.getLogger("movement_biometrics")
 def handle_exception(exc_type, exc_value, exc_tb):
     logger.error("Unhandled exception", exc_info=(exc_type, exc_value, exc_tb))
     traceback.print_exception(exc_type, exc_value, exc_tb)
