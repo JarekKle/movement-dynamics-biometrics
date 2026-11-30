@@ -60,3 +60,7 @@ class ISource(ABC):
     @abstractmethod
     def get_joint_cords(self):
         pass
+
+    @abstractmethod
+    def update_joint_cords(self):
+        pass
