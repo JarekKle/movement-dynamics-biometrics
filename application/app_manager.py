@@ -12,6 +12,7 @@ from application.app_config import ConfigRepository, AppConfig
 from application.app_paths import resolve_data_path
 from application.movement_pattern_repository import MovementPatternRepository
 from application.movement_sample_repository import MovementSampleRepository
+from application.recording_details import RecordingDetails
 from biometric.biometric_system import BiometricSystem
 from domain.movement.kinect.kinect_skeleton_model import KinectSkeletonModel
 from application.json_recording_repository import JsonRecordingRepository
@@ -37,7 +38,7 @@ class AppStates(Enum):
     CLASSIFICATION = 2,
     TESTING = 3,
     CONFIG = 4,
-    DATA = 5
+    BROWSE = 5
 
 logger = logging.getLogger("movement_biometrics")
 
@@ -207,7 +208,7 @@ class AppManager(QWidget):
             self.data_browse_window = DataBrowseWindow(self)
             self.stack.addWidget(self.data_browse_window)
         self.stack.setCurrentWidget(self.data_browse_window)
-        self._app_state = AppStates.DATA
+        self._app_state = AppStates.BROWSE
     def show_about_window(self):
         pass
 
@@ -430,17 +431,24 @@ class AppManager(QWidget):
     def get_movement_samples(self):
         return self.movement_sample_repository.load_samples()
 
-    def get_all_sample_ids(self):
-        samples = self.get_movement_samples()
-        return [sample.recording_id for sample in samples]
-
     def get_sample_data_by_id(self, id):
         try:
             raw = self.recording_repository.load_raw_recording(id)
             return raw
-        except ValueError as error:
-            QMessageBox.critical(self, "Damaged recording", str(error))
-            return
-        if raw is None:
-            QMessageBox.warning(self, "Missing recording", f"Recording {recording_id} does not exist.")
-            return
+        except ValueError:
+            return None
+
+    def get_recording_details(self, recording_id):
+        raw_data = self.recording_repository.load_raw_recording(recording_id)
+        if raw_data is None:
+            raise FileNotFoundError(f"Recording {recording_id} does not exist.")
+        return RecordingDetails.raw_data_to_class(raw_data)
+
+    def load_image_recording(self, image_recording_id):
+        try:
+            recording = self.recording_repository.load_skeleton_recording(image_recording_id)
+        except (KeyError, TypeError) as error:
+            raise ValueError(f"Skeleton image recording {image_recording_id} is damaged: {error}.") from error
+        if recording is None:
+            raise FileNotFoundError(f"Skeleton image recording {image_recording_id} does not exist.")
+        return recording

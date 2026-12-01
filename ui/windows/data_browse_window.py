@@ -1,73 +1,253 @@
 import json
+import os
 
-from PyQt6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QListWidget, QPushButton, QSizePolicy, QTextEdit
+from PyQt6.QtCore import Qt, QUrl
+from PyQt6.QtGui import QStandardItemModel, QDesktopServices
+from PyQt6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QListWidget, QPushButton, QSizePolicy, QTextEdit, QLabel, \
+    QComboBox, QLineEdit, QTableView, QAbstractItemView, QHeaderView, QGroupBox, QFormLayout, QTableWidget, \
+    QTableWidgetItem
+
+from ui.camera_label import CameraLabel
+from ui.skeleton_playbak_player import SkeletonPlaybackPlayer
 
 
 class DataBrowseWindow(QWidget):
     def __init__(self, app_manager):
         super().__init__()
         self.app_manager = app_manager
-
+        self.selected_recording_id = None
+        self.columns = ["Movement", "User", "Session", "Sample", "Frames", "Recorded at"]
+        self.detail_names = ["Movement", "User", "Type", "Session", "Sample", "Recorded joints", "Frames",
+                     "Duration", "Sample rate", "Tracking quality", "Recording id"]
         layout = QVBoxLayout()
-
         layout.setContentsMargins(40, 30, 40, 30)
         layout.setSpacing(20)
+
+        title_label = QLabel("Browse data")
+        title_label.setStyleSheet("font-size: 18pt; font-weight: bold;")
+        layout.addWidget(title_label)
+
+        filter_row = QHBoxLayout()
+        self.data_type_input = QComboBox()
+        self.data_type_input.addItems(["Samples", "Movement patterns"])
+        self.search_input = QLineEdit()
+        self.search_input.setPlaceholderText("Search...")
+        self.movement_filter = QComboBox()
+        self.user_filter = QComboBox()
+        self.count_label = QLabel()
+        self.count_label.setObjectName("statusLabel")
+        filter_row.addWidget(self.data_type_input)
+        filter_row.addWidget(self.search_input, stretch=2)
+        filter_row.addWidget(self.movement_filter, stretch=1)
+        filter_row.addWidget(self.user_filter, stretch=1)
+        filter_row.addWidget(self.count_label)
+        layout.addLayout(filter_row)
+
+        self.sample_table = QTableWidget(0, len(self.columns))
+        self.sample_table.setHorizontalHeaderLabels(self.columns)
+        self.sample_table.setSortingEnabled(True)
+        self.sample_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.sample_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.sample_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.sample_table.setAlternatingRowColors(True)
+        self.sample_table.verticalHeader().setVisible(False)
+        self.sample_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+        self.sample_table.horizontalHeader().setStretchLastSection(True)
+        self.sample_table.selectionModel().selectionChanged.connect(self.on_selection_changed)
+
+        details_box = QGroupBox("Details")
+        details_layout = QVBoxLayout(details_box)
+        self.details_form = QFormLayout()
+        self.detail_labels = {}
+        for name in self.detail_names:
+            label = QLabel("-")
+            label.setWordWrap(True)
+            self.detail_labels[name] = label
+            self.details_form.addRow(f"{name}:", label)
+        details_layout.addLayout(self.details_form)
+
+        self.preview_label = CameraLabel()
+        self.preview_label.setObjectName("cameraView")
+        self.preview_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.preview_label.setMinimumSize(320, 180)
+        self.preview_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
+        details_layout.addWidget(self.preview_label, stretch=1)
+
+        self.player = SkeletonPlaybackPlayer(self.app_manager.skeleton_renderer, parent=self)
+        self.player.frame_ready.connect(self.preview_label.update_frame)
+
+        self.btn_open_location = QPushButton("Open file location")
+        self.btn_open_location.clicked.connect(self.open_file_location)
+        details_layout.addWidget(self.btn_open_location)
+
         content_row = QHBoxLayout()
-        list_row = QVBoxLayout()
-        movement_browse_row = QHBoxLayout()
-        left_panel = QVBoxLayout()
-        left_panel.addLayout(list_row)
-        left_panel.addLayout(movement_browse_row)
-
-        self.move_desc_row = QTextEdit()
-        self.move_desc_row.setReadOnly(True)
-
-        self.move_desc_row.setMinimumWidth(260)
         content_row.setSpacing(20)
+        content_row.addWidget(self.sample_table, stretch=3)
+        content_row.addWidget(details_box, stretch=2)
+        layout.addLayout(content_row, stretch=1)
 
-        right_panel = QVBoxLayout()
-        right_panel.addWidget(self.move_desc_row)
-
-        self.movement_list = QListWidget()
-        self.movement_list.itemSelectionChanged.connect(self._on_id_select)
-        list_row.addWidget(self.movement_list)
-        self.btn_filter = QPushButton("Filter")
-        self.btn_filter.clicked.connect(self.filter_movements)
-        self.btn_sort = QPushButton("Sort")
-        self.btn_sort.clicked.connect(self.sort_results)
+        self.btn_refresh = QPushButton("Refresh")
+        self.btn_refresh.clicked.connect(self.refresh_data)
         self.btn_menu = QPushButton("Menu")
         self.btn_menu.clicked.connect(self.app_manager.show_menu_window)
-        for btn in [
-            self.btn_filter,
-            self.btn_sort,
-            self.btn_menu
-        ]:
-            movement_browse_row.addWidget(btn)
-            btn.setMinimumHeight(48)
-            btn.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        left_panel.addStretch()
-        left_panel.setSpacing(10)
-        right_panel.addStretch()
-        right_panel.setSpacing(10)
-        content_row.addLayout(left_panel, stretch=2)
-        content_row.addLayout(right_panel, stretch=4)
-        layout.addLayout(content_row)
+        bottom_row = QHBoxLayout()
+        bottom_row.addWidget(self.btn_refresh)
+        bottom_row.addStretch()
+        bottom_row.addWidget(self.btn_menu)
+        layout.addLayout(bottom_row)
         self.setLayout(layout)
+
+        self.data_type_input.currentIndexChanged.connect(self.refresh_data)
+        self.search_input.textChanged.connect(self.apply_filters)
+        self.movement_filter.currentIndexChanged.connect(self.apply_filters)
+        self.user_filter.currentIndexChanged.connect(self.apply_filters)
+
+        self.show_details(None)
+
 
     def showEvent(self, event):
         super().showEvent(event)
         self.refresh_data()
 
+    def hideEvent(self, event):
+        self.player.stop()
+        super().hideEvent(event)
+
+
     def refresh_data(self):
-        ids = self.app_manager.get_all_sample_ids()
-        self.movement_list.addItems(ids)
-    # TODO add filter, sort, proper data display
-    def _on_id_select(self):
-        selected_id = self.movement_list.selectedItems()[0].text()
-        data = self.app_manager.get_sample_data_by_id(selected_id)
-        self.move_desc_row.setText(json.dumps(data))
-    def filter_movements(self):
+        self.show_details(None)
+        error = None
+        try:
+            rows = self.load_rows()
+        except ValueError as error:
+            rows = []
+            error = str(error)
+
+        self.sample_table.setSortingEnabled(False)
+        self.sample_table.setRowCount(0)
+        if len(rows)>0:
+            for values, recording_id, image_recording_id in rows:
+                self.add_row(values, recording_id, image_recording_id)
+        self.sample_table.setSortingEnabled(True)
+        self.fill_filter(self.movement_filter, "All movements", 0)
+        self.fill_filter(self.user_filter, "All users", 1)
+        self.user_filter.setEnabled(self.data_type_input.currentText() == "Samples")
+        self.apply_filters()
+        if error:
+            self.count_label.setText(error)
+
+    def on_selection_changed(self):
+        selected = self.sample_table.selectedItems()
+        if not selected:
+            self.show_details(None)
+            return
+        item = self.sample_table.item(selected[0].row(), 0)
+        recording_id = item.data(Qt.ItemDataRole.UserRole)
+        image_recording_id = item.data(Qt.ItemDataRole.UserRole + 1,)
+        try:
+            details = self.app_manager.get_recording_details(recording_id)
+        except (FileNotFoundError, ValueError) as error:
+            self.show_details(None, str(error))
+            return
+        self.show_details(details)
+        self.play(image_recording_id)
+
+    def load_rows(self):
+        rows = []
+        if self.data_type_input.currentText() == "Samples":
+            for sample in self.app_manager.get_movement_samples():
+                values = [sample.movement_name, sample.username, sample.session_id[:8], sample.sample_index,
+                          sample.frame_count, sample.recorded_at.replace("T", " ")]
+                image_id = os.path.splitext(sample.image_recording_file)[0]
+                rows.append((values, sample.recording_id, image_id))
+        else:
+            for pattern in self.app_manager.get_movement_patterns():
+                values = [pattern.movement_name, "", "", "", pattern.frame_count,
+                          pattern.registered_at.replace("T", " ")]
+                recording_id = os.path.splitext(pattern.recording_file)[0]
+                image_id = os.path.splitext(pattern.image_recording_file)[0]
+                rows.append((values, recording_id, image_id))
+        return rows
+
+    def add_row(self, values, recording_id, image_recording_id):
+        row = self.sample_table.rowCount()
+        self.sample_table.insertRow(row)
+        for column, value in enumerate(values):
+            item = QTableWidgetItem()
+            item.setData(Qt.ItemDataRole.DisplayRole, value)
+            self.sample_table.setItem(row, column, item)
+        first_item = self.sample_table.item(row, 0)
+        first_item.setData(Qt.ItemDataRole.UserRole, recording_id)
+        first_item.setData(Qt.ItemDataRole.UserRole + 1, image_recording_id)
+
+
+    def show_details(self, details, message="Select a recording"):
+        self.player.stop()
+        if details is None:
+            self.btn_open_location.setEnabled(False)
+            self.selected_recording_id = None
+            for label in self.detail_labels.values():
+                label.setText("-")
+            self.preview_label.clear()
+            self.preview_label.setText(message)
+            return
+        self.btn_open_location.setEnabled(True)
+        self.selected_recording_id = details.recording_id
+        if details.action == "RECREATE":
+            is_sample = True
+        is_sample = False
+        if is_sample:
+            record_type = "Sample"
+            sample = f"({details.sample_index}/{details.sample_count}"
+        else:
+            record_type = "Movement pattern"
+            sample = "-"
+        if details.tracked_ratio is None:
+            quality = "-"
+        else:
+            quality = (f"{details.tracked_ratio:.0%} tracked, {details.inferred_ratio:.0%} inferred, "
+                       f"{details.not_tracked_ratio:.0%} not tracked")
+        all_joints = len(self.app_manager.skeleton_model.get_joints())
+        if not details.joints:
+            joints = "-"
+        else:
+            joints = f"{len(details.joints)} of {all_joints} joints."
+        self.detail_labels["Recording id"].setText(details.recording_id)
+        self.detail_labels["Sample rate"].setText(
+            f"{details.actual_sample_rate:.1f} Hz recorded (configured {details.sample_rate:g} Hz)")
+        self.detail_labels["Frames"].setText(str(details.frame_count))
+        self.detail_labels["Duration"].setText(f"{details.recording_duration:.2f} s")
+        self.detail_labels["Movement"].setText(details.movement_name or "-")
+        self.detail_labels["User"].setText(details.username or "-")
+        self.detail_labels["Type"].setText(record_type)
+        self.detail_labels["Session"].setText(details.session_id or "-")
+        self.detail_labels["Sample"].setText(sample)
+        self.detail_labels["Recorded joints"].setText(joints)
+        self.detail_labels["Recorded joints"].setToolTip(", ".join(details.joints))
+        self.detail_labels["Tracking quality"].setText(quality)
+
+    def open_file_location(self):
+        if self.selected_recording_id is None:
+            return
+        path = self.app_manager.recording_repository.get_recording_path(self.selected_recording_id)
+        QDesktopServices.openUrl(QUrl.fromLocalFile(os.path.dirname(path)))
+
+    def play(self, image_recording_id):
+        try:
+            image_recording = self.app_manager.load_image_recording(image_recording_id)
+        except (FileNotFoundError, ValueError) as error:
+            self.preview_label.clear()
+            self.preview_label.setText(f"No playback: {error}")
+            return
+        self.player.load(image_recording)
+        if self.player.has_frames():
+            self.player.play()
+        else:
+            self.preview_label.clear()
+
+    # TODO apply filters
+    def apply_filters(self):
         pass
 
-    def sort_results(self):
+    def fill_filter(self, combo, all_text, column):
         pass
