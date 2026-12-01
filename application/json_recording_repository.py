@@ -41,7 +41,7 @@ class JsonRecordingRepository:
         os.makedirs(directory, exist_ok=True)
         path = os.path.join(directory, f"{recording.recording_id}.json")
         tmp_path = path + ".tmp"
-        with open(path, "w") as file:
+        with open(tmp_path, "w") as file:
             json.dump(
                 asdict(recording),
                 file,
