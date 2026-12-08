@@ -2,6 +2,7 @@ import math
 
 import numpy as np
 
+from biometric.joint_sequence import JointSequence
 from domain.movement.iskeleton_model import ISkeletonModel
 
 
@@ -137,3 +138,115 @@ class FeatureExtractor:
         self._angles = angles
     def get_angles(self):
         return self._angles
+
+    @staticmethod
+    def frames_to_arrays(frames, joint_names):
+        frame_count = len(frames)
+        timestamps = np.empty(frame_count)
+        positions = np.empty((frame_count, len(joint_names) * 3))
+        states = np.zeros((frame_count, len(joint_names)))
+        for i, frame in enumerate(frames):
+            timestamps[i] = frame.timestamp
+            for j, name in enumerate(joint_names):
+                joint = frame.joints.get(name)
+                if joint is None:
+                    positions[i, 3*j:3*j+3] = np.nan
+                    continue
+                positions[i, 3 * j] = joint.x
+                positions[i, 3 * j + 1] = joint.y
+                positions[i, 3 * j + 2] = joint.z
+                states[i, j] = joint.tracking_state
+
+        return JointSequence(
+            joint_names=joint_names,
+            timestamps=timestamps,
+            positions=positions,
+            states=states
+        )
+
+    @staticmethod
+    def trim(joint_sequence, start_seconds, end_seconds):
+        timestamps = joint_sequence.timestamps
+        if not joint_sequence:
+            return None
+        if len(timestamps) < 2:
+            raise ValueError("Recording has fewer than 2 frames.")
+        first_timestamp = timestamps[0]
+        last_timestamp = timestamps[-1]
+
+        start_index = None
+        for i in range(len(timestamps)):
+            if timestamps[i] - first_timestamp >= start_seconds:
+                start_index = i
+                break
+        end_index = None
+        for i in range(len(timestamps) - 1, -1, -1):
+            if last_timestamp - timestamps[i] >= end_seconds:
+                end_index = i + 1
+                break
+        if start_index is None or end_index is None or end_index - start_index < 2:
+            raise ValueError("Recording is too short after trimming.")
+        return JointSequence(
+            joint_names=joint_sequence.joint_names,
+            timestamps=timestamps[start_index:end_index],
+            positions=joint_sequence.positions[start_index:end_index],
+            states=joint_sequence.states[start_index:end_index]
+        )
+
+    @staticmethod
+    def resample(joint_sequence, sample_rate):
+        if not joint_sequence:
+            return None
+
+        timestamps = joint_sequence.timestamps
+        positions = joint_sequence.positions
+        states = joint_sequence.states
+        if len(timestamps)<2:
+            raise ValueError("Recording has fewer than 2 frames.")
+        new_timestamps = np.arange(timestamps[0], timestamps[-1] + 1e-9, 1.0 / sample_rate)
+        new_positions = np.empty((len(new_timestamps), positions.shape[1]))
+        for column in range(positions.shape[1]):
+            new_positions[:, column] = np.interp(new_timestamps, timestamps, positions[:, column])
+
+        new_states = np.empty((len(new_timestamps), states.shape[1]))
+        for i in range(len(new_timestamps)):
+            nearest = np.argmin(np.abs(timestamps - new_timestamps[i]))
+            new_states[i] = states[nearest]
+        return JointSequence(
+            joint_names=joint_sequence.joint_names,
+            timestamps=new_timestamps,
+            positions=new_positions,
+            states=new_states
+        )
+
+    @staticmethod
+    def smooth(joint_sequence, window_size):
+        if window_size <= 1:
+            return joint_sequence.copy()
+        if window_size % 2 == 0:
+            raise ValueError("Smoothing window must have an odd number of frames.")
+        half = window_size // 2
+        positions = joint_sequence.positions
+        frame_count = len(positions)
+        smoothed = np.empty(positions.shape, dtype=float)
+        for i in range(frame_count):
+            start = max(0, i - half)
+            end = min(frame_count, i + half + 1)
+            smoothed[i] = positions[start:end].mean(axis=0)
+        return JointSequence(
+            joint_names=joint_sequence.joint_names,
+            timestamps=joint_sequence.timestamps,
+            positions=smoothed,
+            states=joint_sequence.states
+        )
+
+    def normalize_positions(self, joint_sequence):
+        joint_names = joint_sequence.joint_names
+        spine_base = self.model.get_joint("spine_base").name
+        shoulder_left = self.model.get_joint("shoulder_left").name
+        shoulder_right = self.model.get_joint("shoulder_right").name
+        for name in (spine_base, shoulder_left, shoulder_right):
+            if name not in joint_names:
+                raise ValueError(f"Joint {name} needed for normalization is not in the recording.")
+        frame_count = len(joint_sequence.timestamps)
+        # TODO: finish

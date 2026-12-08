@@ -53,9 +53,15 @@ class JsonRecordingRepository:
         raw_data = self.load_raw_recording(recording_id)
         if raw_data is None:
             return None
-        return self._deserialize_recording(raw_data)
+        return self._deserialize_image_recording(raw_data)
 
     def _deserialize_recording(self, raw_data):
+        frames = raw_data.get("frames") or []
+        if frames and isinstance(frames[0], dict):
+            return self._deserialize_movement_recording(raw_data)
+        return self._deserialize_image_recording(raw_data)
+
+    def _deserialize_image_recording(self, raw_data):
         skeleton_recording = SkeletonRecording(
             recording_id=raw_data["recording_id"],
             sample_rate=raw_data["sample_rate"],
@@ -66,6 +72,21 @@ class JsonRecordingRepository:
             skeleton_frame = self._deserialize_frame(frame, i, skeleton_recording.sample_rate)
             skeleton_recording.frames.append(skeleton_frame)
         return skeleton_recording
+
+    def _deserialize_movement_recording(self, raw_data):
+        frames = []
+        for raw_frame in raw_data["frames"]:
+            joints = {}
+            for name, joint in raw_frame["joints"].items():
+                joints[name] = JointPosition(x=joint["x"], y=joint["y"], z=joint["z"],
+                                             tracking_state=joint["tracking_state"])
+            frames.append(SkeletonFrame(frame_number=raw_frame["frame_number"],
+                                        timestamp=raw_frame["timestamp"],
+                                        joints=joints))
+        return SkeletonRecording(recording_id=raw_data["recording_id"],
+                                 sample_rate=raw_data["sample_rate"],
+                                 frames=frames,
+                                 metadata=raw_data.get("metadata", {}))
 
     def _deserialize_frame(self, frame, frame_number, sample_rate):
         skeleton_frame = SkeletonFrame(
