@@ -3,6 +3,8 @@ import math
 import numpy as np
 
 from application.json_recording_repository import JsonRecordingRepository
+from biometric.classification_config import Feature
+from biometric.feature_sequence import FeatureSequence
 from biometric.joint_sequence import JointSequence
 from domain.movement.iskeleton_model import ISkeletonModel
 from domain.movement.kinect.kinect_skeleton_model import KinectSkeletonModel
@@ -142,7 +144,7 @@ class FeatureExtractor:
         return self._angles
 
     @staticmethod
-    def frames_to_arrays(frames, joint_names):
+    def frames_to_joint_sequence(frames, joint_names):
 
         frame_count = len(frames)
         timestamps = np.empty(frame_count)
@@ -169,9 +171,11 @@ class FeatureExtractor:
 
     @staticmethod
     def trim(joint_sequence, start_seconds, end_seconds):
-        timestamps = joint_sequence.timestamps
+        if start_seconds == 0.0 and end_seconds == 0.0:
+            return joint_sequence.copy()
         if not joint_sequence:
             return None
+        timestamps = joint_sequence.timestamps
         if len(timestamps) < 2:
             raise ValueError("Recording has fewer than 2 frames.")
         first_timestamp = timestamps[0]
@@ -273,35 +277,119 @@ class FeatureExtractor:
             positions=normalized,
             states=joint_sequence.states
         )
-    def compute_angles(self, joint_sequence):
-        # TODO finish
-        positions = joint_sequence.positions
-        angles = np.zeros((positions.shape[0]))
-        for angle, (j1, j2, j3) in self.model.get_angles().items():
-            j1_cords = self._joint_cords[j1]
-            j2_cords = self._joint_cords[j2]
-            j3_cords = self._joint_cords[j3]
+    @staticmethod
+    def joint_weights(states, inferred_weight):
+        weights = np.zeros(states.shape)
+        weights[states == 2] = 1.0
+        weights[states == 1] = inferred_weight
+        return weights
 
-            if self.is_joint_allowed(j1_cords) and self.is_joint_allowed(j2_cords) and self.is_joint_allowed(j3_cords):
-                p1 = self.joint_xyz(j1_cords)
-                p2 = self.joint_xyz(j2_cords)
-                p3 = self.joint_xyz(j3_cords)
-                ang = self.angle_3d(p1, p2, p3)
-            else:
-                ang = "Untracked"
-            angles[angle] = ang
-        self._angles = angles
+    def positions_as_features(self, joint_sequence, inferred_weight):
+        feature_names = []
+        for name in joint_sequence.joint_names:
+            feature_names.append(f"{name}.x")
+            feature_names.append(f"{name}.y")
+            feature_names.append(f"{name}.z")
+
+        joint_weights = self.joint_weights(joint_sequence.states, inferred_weight)
+        coordinate_weights = np.repeat(joint_weights, 3, axis=1)
+
+        return FeatureSequence(
+            feature_names=feature_names,
+            timestamps=joint_sequence.timestamps,
+            values=joint_sequence.positions.copy(),
+            weights=coordinate_weights
+        )
+    def compute_angles(self, joint_sequence, inferred_weight):
+        joint_names = joint_sequence.joint_names
+        frame_count = len(joint_sequence.timestamps)
+        positions = joint_sequence.positions.reshape(frame_count, len(joint_names), 3)
+        joint_weights = self.joint_weights(joint_sequence.states, inferred_weight)
+
+        angle_names = []
+        angle_columns = []
+        weight_columns = []
+        for angle_name, (j1, j2, j3) in self.model.get_angles().items():
+            if j1.name not in joint_names or j2.name not in joint_names or j3.name not in joint_names:
+                continue
+            j1_index = joint_names.index(j1.name)
+            j2_index = joint_names.index(j2.name)
+            j3_index = joint_names.index(j3.name)
+
+            vector_a = positions[:, j1_index] - positions[:, j2_index]
+            vector_c = positions[:, j3_index] - positions[:, j2_index]
+            dot = np.sum(vector_a * vector_c, axis=1)
+            lengths = np.linalg.norm(vector_a, axis=1) * np.linalg.norm(vector_c, axis=1)
+            cos_angle = dot / np.maximum(lengths, 0.0001)
+            angle = np.arccos(np.clip(cos_angle, -1.0, 1.0))
+
+            weight = np.minimum(joint_weights[:, j1_index], joint_weights[:, j2_index])
+            weight = np.minimum(weight, joint_weights[:, j3_index])
+
+            angle_names.append(angle_name)
+            angle_columns.append(angle)
+            weight_columns.append(weight)
+
+        if not angle_names:
+            raise ValueError("None of the defined angles can be computed from the selected joints.")
+        return FeatureSequence(
+            feature_names=angle_names,
+            timestamps=joint_sequence.timestamps,
+            values=np.column_stack(angle_columns),
+            weights=np.column_stack(weight_columns)
+        )
+    @staticmethod
+    def compute_velocities(feature_sequence):
+        velocities = np.gradient(feature_sequence.values, feature_sequence.timestamps, axis=0)
+        names = []
+        for name in feature_sequence.feature_names:
+            names.append(f"{name}.velocity")
+        return FeatureSequence(
+            feature_names=names,
+            timestamps=feature_sequence.timestamps,
+            values=velocities,
+            weights=feature_sequence.weights.copy()
+        )
+    @staticmethod
+    def combine_features(first, second):
+        return FeatureSequence(
+            feature_names=first.feature_names + second.feature_names,
+            timestamps=first.timestamps,
+            values=np.hstack([first.values, second.values]),
+            weights=np.hstack([first.weights, second.weights])
+        )
+
+    def build_features(self, recording, joint_names, config):
+        requires_normalization = [Feature.NORMALIZED_POSITIONS, Feature.POSITION_VELOCITIES]
+        requires_velocities = [Feature.ANGLE_VELOCITIES, Feature.POSITION_VELOCITIES]
+        requires_combining = [Feature.ANGLES_AND_VELOCITIES]
+        joint_sequence = self.frames_to_joint_sequence(recording.frames, joint_names)
+        joint_sequence = self.trim(joint_sequence, config.trim_start_seconds, config.trim_end_seconds)
+        if config.desired_sample_rate is not None:
+            joint_sequence = self.resample(joint_sequence, config.desired_sample_rate)
+        joint_sequence = self.smooth(joint_sequence, config.smoothing_window)
+        if config.features in requires_normalization:
+            joint_sequence = self.normalize_positions(joint_sequence, config.first_frame_comparison)
+            feature_sequence = self.positions_as_features(joint_sequence, config.inferred_weight)
+        else:
+            feature_sequence = self.compute_angles(joint_sequence, config.inferred_weight)
+        if config.features in requires_velocities:
+            feature_sequence = self.compute_velocities(feature_sequence)
+        elif config.features in requires_combining:
+            feature_sequence = self.combine_features(feature_sequence, self.compute_velocities(feature_sequence))
+        return feature_sequence
 
 if __name__ == '__main__':
     repo = JsonRecordingRepository("..\\recordings")
     model = KinectSkeletonModel()
     fe = FeatureExtractor(model, True)
     skeleton = repo.load_skeleton_recording("0c99b627-bcb4-4356-adee-0162dedea590")
-    array = fe.frames_to_arrays(skeleton.frames, skeleton.metadata.get("joints",[]))
+    array = fe.frames_to_joint_sequence(skeleton.frames, skeleton.metadata.get("joints", []))
     print(array.positions.shape)
     # array = fe.trim(array, 0.5, 0.5)
     array = fe.resample(array, 20)
     array = fe.smooth(array, 3)
-    array = fe.normalize_positions(array, True)
-    for line in array.positions:
-        print(line)
+    array = fe.compute_angles(array, 0.7)
+    vel = fe.compute_velocities(array)
+    # array = fe.normalize_positions(array, True)
+    print(vel.values)

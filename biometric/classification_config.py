@@ -5,7 +5,10 @@ from enum import Enum
 class Feature(Enum):
     NORMALIZED_POSITIONS = "normalized_positions"
     ANGLES = "angles"
+    POSITION_VELOCITIES = "position_velocities"
+    ANGLE_VELOCITIES = "angle_velocities"
     ANGLES_AND_VELOCITIES = "angles_and_velocities"
+
 
 class Matching(Enum):
     MIN = "min"
@@ -23,6 +26,7 @@ class ClassificationConfig:
     trim_start_seconds: float = 0.0
     trim_end_seconds: float = 0.0
     smoothing_window: int = 1
+    first_frame_comparison: bool = True
     standardize_features: bool = True
     inferred_weight: float = 0.2
     bandwidth: float = 0.1
