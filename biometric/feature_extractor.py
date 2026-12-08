@@ -2,8 +2,10 @@ import math
 
 import numpy as np
 
+from application.json_recording_repository import JsonRecordingRepository
 from biometric.joint_sequence import JointSequence
 from domain.movement.iskeleton_model import ISkeletonModel
+from domain.movement.kinect.kinect_skeleton_model import KinectSkeletonModel
 
 
 class FeatureExtractor:
@@ -141,6 +143,7 @@ class FeatureExtractor:
 
     @staticmethod
     def frames_to_arrays(frames, joint_names):
+
         frame_count = len(frames)
         timestamps = np.empty(frame_count)
         positions = np.empty((frame_count, len(joint_names) * 3))
@@ -148,7 +151,7 @@ class FeatureExtractor:
         for i, frame in enumerate(frames):
             timestamps[i] = frame.timestamp
             for j, name in enumerate(joint_names):
-                joint = frame.joints.get(name)
+                joint = frame.joints.get(str(name))
                 if joint is None:
                     positions[i, 3*j:3*j+3] = np.nan
                     continue
@@ -240,7 +243,7 @@ class FeatureExtractor:
             states=joint_sequence.states
         )
 
-    def normalize_positions(self, joint_sequence):
+    def normalize_positions(self, joint_sequence, first_frame_comparison=True):
         joint_names = joint_sequence.joint_names
         spine_base = self.model.get_joint("spine_base").name
         shoulder_left = self.model.get_joint("shoulder_left").name
@@ -249,4 +252,56 @@ class FeatureExtractor:
             if name not in joint_names:
                 raise ValueError(f"Joint {name} needed for normalization is not in the recording.")
         frame_count = len(joint_sequence.timestamps)
-        # TODO: finish
+        joint_count = len(joint_names)
+
+        positions = joint_sequence.positions.reshape(frame_count, joint_count, 3)
+
+        spine_base_position = positions[:, joint_names.index(spine_base)]
+        if first_frame_comparison:
+            base = spine_base_position[:, np.newaxis, :]
+        else:
+            base = spine_base_position[0]
+        shoulder_distance = (positions[:, joint_names.index(shoulder_right)]
+                            - positions[:, joint_names.index(shoulder_left)])
+        shoulder_width = np.median(np.linalg.norm(shoulder_distance, axis=1))
+        if shoulder_width < 0.05:
+            raise ValueError("Shoulder width is close to zero.")
+        normalized = (positions - base) / shoulder_width
+        return JointSequence(
+            joint_names=joint_sequence.joint_names,
+            timestamps=joint_sequence.timestamps,
+            positions=normalized,
+            states=joint_sequence.states
+        )
+    def compute_angles(self, joint_sequence):
+        # TODO finish
+        positions = joint_sequence.positions
+        angles = np.zeros((positions.shape[0]))
+        for angle, (j1, j2, j3) in self.model.get_angles().items():
+            j1_cords = self._joint_cords[j1]
+            j2_cords = self._joint_cords[j2]
+            j3_cords = self._joint_cords[j3]
+
+            if self.is_joint_allowed(j1_cords) and self.is_joint_allowed(j2_cords) and self.is_joint_allowed(j3_cords):
+                p1 = self.joint_xyz(j1_cords)
+                p2 = self.joint_xyz(j2_cords)
+                p3 = self.joint_xyz(j3_cords)
+                ang = self.angle_3d(p1, p2, p3)
+            else:
+                ang = "Untracked"
+            angles[angle] = ang
+        self._angles = angles
+
+if __name__ == '__main__':
+    repo = JsonRecordingRepository("..\\recordings")
+    model = KinectSkeletonModel()
+    fe = FeatureExtractor(model, True)
+    skeleton = repo.load_skeleton_recording("0c99b627-bcb4-4356-adee-0162dedea590")
+    array = fe.frames_to_arrays(skeleton.frames, skeleton.metadata.get("joints",[]))
+    print(array.positions.shape)
+    # array = fe.trim(array, 0.5, 0.5)
+    array = fe.resample(array, 20)
+    array = fe.smooth(array, 3)
+    array = fe.normalize_positions(array, True)
+    for line in array.positions:
+        print(line)

@@ -53,7 +53,7 @@ class JsonRecordingRepository:
         raw_data = self.load_raw_recording(recording_id)
         if raw_data is None:
             return None
-        return self._deserialize_image_recording(raw_data)
+        return self._deserialize_recording(raw_data)
 
     def _deserialize_recording(self, raw_data):
         frames = raw_data.get("frames") or []
