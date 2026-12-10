@@ -145,7 +145,12 @@ class FeatureExtractor:
 
     @staticmethod
     def frames_to_joint_sequence(frames, joint_names):
-
+        for name in joint_names:
+            if not isinstance(name, str):
+                raise TypeError(f"Joint names must be strings, got {name}.")
+        if len(frames) == 0:
+            raise ValueError("Recording has no frames.")
+        missing = set()
         frame_count = len(frames)
         timestamps = np.empty(frame_count)
         positions = np.empty((frame_count, len(joint_names) * 3))
@@ -156,12 +161,14 @@ class FeatureExtractor:
                 joint = frame.joints.get(str(name))
                 if joint is None:
                     positions[i, 3*j:3*j+3] = np.nan
+                    missing.add(name)
                     continue
                 positions[i, 3 * j] = joint.x
                 positions[i, 3 * j + 1] = joint.y
                 positions[i, 3 * j + 2] = joint.z
                 states[i, j] = joint.tracking_state
-
+        if missing:
+            raise ValueError(f"Joints missing in the recording: {', '.join(missing)}.")
         return JointSequence(
             joint_names=joint_names,
             timestamps=timestamps,
@@ -172,9 +179,12 @@ class FeatureExtractor:
     @staticmethod
     def trim(joint_sequence, start_seconds, end_seconds):
         if start_seconds == 0.0 and end_seconds == 0.0:
-            return joint_sequence.copy()
-        if not joint_sequence:
-            return None
+            return JointSequence(
+                joint_names=joint_sequence.joint_names,
+                timestamps=joint_sequence.timestamps,
+                positions=joint_sequence.positions.copy(),
+                states=joint_sequence.states
+            )
         timestamps = joint_sequence.timestamps
         if len(timestamps) < 2:
             raise ValueError("Recording has fewer than 2 frames.")
@@ -202,9 +212,6 @@ class FeatureExtractor:
 
     @staticmethod
     def resample(joint_sequence, sample_rate):
-        if not joint_sequence:
-            return None
-
         timestamps = joint_sequence.timestamps
         positions = joint_sequence.positions
         states = joint_sequence.states
@@ -229,7 +236,12 @@ class FeatureExtractor:
     @staticmethod
     def smooth(joint_sequence, window_size):
         if window_size <= 1:
-            return joint_sequence.copy()
+            return JointSequence(
+                joint_names=joint_sequence.joint_names,
+                timestamps=joint_sequence.timestamps,
+                positions=joint_sequence.positions.copy(),
+                states=joint_sequence.states
+            )
         if window_size % 2 == 0:
             raise ValueError("Smoothing window must have an odd number of frames.")
         half = window_size // 2
@@ -262,9 +274,9 @@ class FeatureExtractor:
 
         spine_base_position = positions[:, joint_names.index(spine_base)]
         if first_frame_comparison:
-            base = spine_base_position[:, np.newaxis, :]
-        else:
             base = spine_base_position[0]
+        else:
+            base = spine_base_position[:, np.newaxis, :]
         shoulder_distance = (positions[:, joint_names.index(shoulder_right)]
                             - positions[:, joint_names.index(shoulder_left)])
         shoulder_width = np.median(np.linalg.norm(shoulder_distance, axis=1))
@@ -274,9 +286,10 @@ class FeatureExtractor:
         return JointSequence(
             joint_names=joint_sequence.joint_names,
             timestamps=joint_sequence.timestamps,
-            positions=normalized,
+            positions=normalized.reshape(frame_count, joint_count * 3),
             states=joint_sequence.states
         )
+
     @staticmethod
     def joint_weights(states, inferred_weight):
         weights = np.zeros(states.shape)
@@ -359,17 +372,39 @@ class FeatureExtractor:
             weights=np.hstack([first.weights, second.weights])
         )
 
+    @staticmethod
+    def select_joints(joint_sequence, joint_names):
+        joint_columns = []
+        state_columns = []
+        for name in joint_names:
+            joint_index = joint_sequence.joint_names.index(name)
+            joint_columns.extend([3 * joint_index, 3 * joint_index + 1, 3 * joint_index + 2])
+            state_columns.append(joint_index)
+        return JointSequence(
+            joint_names=list(joint_names),
+            timestamps=joint_sequence.timestamps,
+            positions=joint_sequence.positions[:, joint_columns],
+            states=joint_sequence.states[:, state_columns]
+        )
+
     def build_features(self, recording, joint_names, config):
         requires_normalization = [Feature.NORMALIZED_POSITIONS, Feature.POSITION_VELOCITIES]
         requires_velocities = [Feature.ANGLE_VELOCITIES, Feature.POSITION_VELOCITIES]
         requires_combining = [Feature.ANGLES_AND_VELOCITIES]
-        joint_sequence = self.frames_to_joint_sequence(recording.frames, joint_names)
+        new_joint_names = list(joint_names)
+        if config.features in requires_normalization:
+            for name in [self.model.get_joint("spine_base").name, self.model.get_joint("shoulder_left").name,
+                self.model.get_joint("shoulder_right").name]:
+                if name not in joint_names:
+                    new_joint_names.append(name)
+        joint_sequence = self.frames_to_joint_sequence(recording.frames, new_joint_names)
         joint_sequence = self.trim(joint_sequence, config.trim_start_seconds, config.trim_end_seconds)
         if config.desired_sample_rate is not None:
             joint_sequence = self.resample(joint_sequence, config.desired_sample_rate)
         joint_sequence = self.smooth(joint_sequence, config.smoothing_window)
         if config.features in requires_normalization:
             joint_sequence = self.normalize_positions(joint_sequence, config.first_frame_comparison)
+            joint_sequence = self.select_joints(joint_sequence, joint_names)
             feature_sequence = self.positions_as_features(joint_sequence, config.inferred_weight)
         else:
             feature_sequence = self.compute_angles(joint_sequence, config.inferred_weight)
