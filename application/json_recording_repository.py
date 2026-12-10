@@ -53,7 +53,10 @@ class JsonRecordingRepository:
         raw_data = self.load_raw_recording(recording_id)
         if raw_data is None:
             return None
-        return self._deserialize_recording(raw_data)
+        try:
+            return self._deserialize_recording(raw_data)
+        except (KeyError, TypeError, AttributeError) as error:
+            raise ValueError(f"Recording {recording_id} couldn't be deserialized. Error: {error}") from error
 
     def _deserialize_recording(self, raw_data):
         frames = raw_data.get("frames") or []
@@ -114,7 +117,7 @@ class JsonRecordingRepository:
                 raw_data = json.load(file)
         except (OSError, ValueError):
             return False
-        if "recording_id" in raw_data and "frames" in raw_data:
+        if "recording_id" in raw_data and "frames" in raw_data and isinstance(raw_data, dict):
             return True
         return False
 
