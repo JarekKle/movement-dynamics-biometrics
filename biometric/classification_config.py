@@ -32,7 +32,7 @@ class ClassificationConfig:
     bandwidth: float = 0.1
     derivative_dtw: bool = False
     max_length_difference: float = 2.0
-    reference_samples: int = 5
+    split_ratio: float = 0.2
     matching: Matching = Matching.MIN
     k: int = 1
     acceptance_threshold: float | None = None
