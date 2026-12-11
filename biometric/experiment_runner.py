@@ -1,15 +1,17 @@
 import logging
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 
 from application.json_recording_repository import JsonRecordingRepository
 from application.movement_pattern_repository import MovementPatternRepository
 from application.movement_sample_repository import MovementSampleRepository
-from biometric.classification_config import ClassificationConfig, BodySegment, Matching
+from biometric.classification_config import ClassificationConfig, BodySegment, Matching, Feature
+from biometric.dynamic_time_warping import dtw_distance
 from biometric.feature_extractor import FeatureExtractor
 from biometric.feature_sequence import FeatureSequence
+from domain.movement.kinect.kinect_skeleton_model import KinectSkeletonModel
 from domain.recording.movement_pattern import MovementPattern
 from domain.recording.movement_sample import MovementSample
 from biometric.metrics import accuracy, confusion_matrix, equal_error_rate
@@ -41,17 +43,22 @@ class ExperimentResult:
     reference_count: int = 0
     test_count: int = 0
     rejected_count: int = 0
-    skipped_samples: list[dict] = field(default_factory=dict)
+    skipped_samples: list[dict] = field(default_factory=list)
     skipped_users: list[str] = field(default_factory=list)
     confusion_matrix: list[list[int]] = field(default_factory=list)
     labels: list[str] = field(default_factory=list)
-    feature_names: list[str] = field(default_factory=dict)
+    feature_names: list[str] = field(default_factory=list)
     standardization: dict | None = None
     output_directory: str | None = None
 @dataclass
 class PreparedSample:
     sample: MovementSample
     features: FeatureSequence
+
+
+class ExperimentStopped(Exception):
+    pass
+
 
 class ExperimentRunner:
     def __init__(self, recording_repository: JsonRecordingRepository, sample_repository: MovementSampleRepository,
@@ -184,12 +191,14 @@ class ExperimentRunner:
         done = 0
         for i, test in enumerate(test_samples):
             if stop is not None and stop():
-                return
+                raise ExperimentStopped("Experiment was stopped.")
             test_duration = self.get_sample_duration(test)
             for j, reference in enumerate(reference_samples):
                 reference_duration = self.get_sample_duration(reference)
                 if self.get_length_difference(test_duration, reference_duration) <= config.max_length_difference:
-                    matrix[i, j] = 0 # TODO make dtw
+                    matrix[i, j] = dtw_distance(test.features.values, reference.features.values,
+                                                config.bandwidth, test.features.weights,
+                                                reference.features.weights, config.derivative_dtw)
                 done += 1
             if progress_callback is not None:
                 progress_callback(done, total_count)
@@ -213,7 +222,7 @@ class ExperimentRunner:
     def classify(distances, users, config):
         distances_per_user = {}
         for i in range(len(distances)):
-            distances_per_user[users[i]] = distances_per_user.get(users[i],[]).append(float(distances[i]))
+            distances_per_user.setdefault(users[i], []).append(float(distances[i]))
         scores = {}
         for user, user_distances in distances_per_user.items():
             if config.matching == Matching.MEAN:
@@ -243,9 +252,12 @@ class ExperimentRunner:
             predicted = min(scores, key=scores.get)
         best_distance = scores[predicted]
         other_scores = [score for user, score in scores.items() if user != predicted]
-        margin = min(other_scores) - best_distance
+        if other_scores:
+            margin = min(other_scores) - best_distance
+        else:
+            margin = float("inf")
         if config.acceptance_threshold is not None:
-            if config.acceptance_threshold > best_distance:
+            if config.acceptance_threshold < best_distance:
                 predicted = None
         return predicted, best_distance,margin, scores
 
@@ -331,6 +343,70 @@ class ExperimentRunner:
         return joint_names
 
     def save_results(self, result_samples, test_samples, references):
-        pass
-    def standardize(self, reference_samples, test_samples):
-        pass
+        return ""
+    def standardize(self, reference_samples: list[PreparedSample], test_samples: list[PreparedSample]):
+        feature_names = reference_samples[0].features.feature_names
+        for prepared_sample in reference_samples + test_samples:
+            if prepared_sample.features.feature_names != feature_names:
+                raise ValueError(f"Sample {prepared_sample.sample.recording_id} has different features than the other ones.")
+        reference_values = []
+        for prepared_sample in reference_samples:
+            reference_values.append(prepared_sample.features.values)
+        all_values = np.vstack(reference_values)
+        mean = all_values.mean(axis=0)
+        centered = all_values - mean
+
+        scale = np.ones(len(feature_names))
+        group_scales = {}
+        for group in ["value", "velocity"]:
+            cols = []
+            for index, feature_name in enumerate(feature_names):
+                feature_group = "velocity" if feature_name.endswith(".velocity") else "value"
+                if feature_group == group:
+                    cols.append(index)
+            if not cols:
+                continue
+            group_std = float(np.sqrt(np.mean(centered[:, cols] ** 2)))   # pooled over the whole group
+            if group_std == 0:
+                group_std = 1.0
+            scale[cols] = group_std
+            group_scales[group] = group_std
+
+        standardized_references = []
+        for prepared in reference_samples:
+            values = (prepared.features.values - mean) / scale
+            standardized_references.append(replace(prepared, features=replace(prepared.features, values=values)))
+        standardized_tests = []
+        for prepared in test_samples:
+            values = (prepared.features.values - mean) / scale
+            standardized_tests.append(replace(prepared, features=replace(prepared.features, values=values)))
+
+        statistics = {"feature_names": list(feature_names), "mean": mean.tolist(), "group_scales": group_scales}
+        return standardized_references, standardized_tests, statistics
+
+if __name__ == "__main__":
+    json_repo = JsonRecordingRepository("..\\recordings")
+    sample_repo = MovementSampleRepository("..\\recordings")
+    pattern_repo = MovementPatternRepository("..\\recordings")
+    model = KinectSkeletonModel()
+    fe = FeatureExtractor(model, True)
+    er = ExperimentRunner(json_repo, sample_repo, pattern_repo, fe, "idk")
+
+
+
+    classification_config = ClassificationConfig(
+        features=Feature.NORMALIZED_POSITIONS
+    )
+
+
+    experiment = Experiment(
+        name="test",
+        movement_name="jumping jacks",
+        config=classification_config,
+        users=None
+    )
+    names = ["raising arms", "full squat", "jumping jacks", "hand circle", "right hand wave", "disco dance"]
+    for name in names:
+        movement_experiment = replace(experiment, movement_name=name)
+        result = er.run(movement_experiment)
+        print(f"{name}: Accuracy: {result.accuracy:.3f} EER: {result.eer:.3f}")
