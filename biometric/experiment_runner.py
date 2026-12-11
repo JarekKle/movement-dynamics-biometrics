@@ -7,12 +7,12 @@ import numpy as np
 from application.json_recording_repository import JsonRecordingRepository
 from application.movement_pattern_repository import MovementPatternRepository
 from application.movement_sample_repository import MovementSampleRepository
-from biometric.classification_config import ClassificationConfig, BodySegment
+from biometric.classification_config import ClassificationConfig, BodySegment, Matching
 from biometric.feature_extractor import FeatureExtractor
 from biometric.feature_sequence import FeatureSequence
 from domain.recording.movement_pattern import MovementPattern
 from domain.recording.movement_sample import MovementSample
-
+from biometric.metrics import accuracy, confusion_matrix, equal_error_rate
 logger = logging.getLogger("movement_biometrics")
 
 
@@ -209,12 +209,128 @@ class ExperimentRunner:
         if a_division > b_division:
             return a_division
         return b_division
-    def classify(self, distances, users, config):
-        pass
+    @staticmethod
+    def classify(distances, users, config):
+        distances_per_user = {}
+        for i in range(len(distances)):
+            distances_per_user[users[i]] = distances_per_user.get(users[i],[]).append(float(distances[i]))
+        scores = {}
+        for user, user_distances in distances_per_user.items():
+            if config.matching == Matching.MEAN:
+                non_infinite = [distance for distance in user_distances if np.isfinite(distance)]
+                if non_infinite:
+                    scores[user] = float(np.mean(non_infinite))
+                else:
+                    scores[user] = float("inf")
+            elif config.matching in [Matching.MIN, Matching.KNN]:
+                scores[user] = min(user_distances)
+        predicted = 0
+        if config.matching == Matching.KNN:
+            ordered_indexes = np.argsort(distances)
+            votes = {}
+            vote_distances = {}
+            for index in ordered_indexes[0:config.k]:
+                if not np.isfinite(distances[index]):
+                    break
+                user = users[index]
+                votes[user] =votes.get(user, 0) + 1
+                vote_distances[user] = vote_distances.get(user, 0.0) +float(distances[index])
+            if votes:
+                predicted = min(votes, key=lambda user: (-votes[user], vote_distances[user]))
+            else:
+                predicted = min(scores, key=scores.get)
+        elif config.matching in [Matching.MIN, Matching.MEAN]:
+            predicted = min(scores, key=scores.get)
+        best_distance = scores[predicted]
+        other_scores = [score for user, score in scores.items() if user != predicted]
+        margin = min(other_scores) - best_distance
+        if config.acceptance_threshold is not None:
+            if config.acceptance_threshold > best_distance:
+                predicted = None
+        return predicted, best_distance,margin, scores
+
     def evaluate(self, distance_matrix, tests, references, config):
-        pass
-    def save_results(self, result_samples, test_samples, references):
-        pass
+        reference_users = []
+        true_labels = []
+        predicted_labels = []
+        genuine_scores = []
+        impostor_scores = []
+        predictions = []
+        for reference in references:
+            user = reference.sample.username
+            reference_users.append(user)
+        labels = sorted(set(reference_users))
+        for i, test in enumerate(tests):
+            true_user = test.sample.username
+            predicted, distance, margin, scores = self.classify(distance_matrix[i], reference_users, config)
+            true_labels.append(true_user)
+            predicted_labels.append(predicted)
+            for user, score in scores.items():
+                if user == true_user:
+                    genuine_scores.append(score)
+                else:
+                    impostor_scores.append(score)
+            predictions.append({
+                "recording_id": test.sample.recording_id,
+                "true_user": true_user,
+                "predicted_user": predicted,
+                "distance": distance,
+                "margin": margin,
+                "correct": predicted == true_user,
+            })
+        acc = accuracy(true_labels, predicted_labels)
+        eer, eer_threshold = equal_error_rate(genuine_scores, impostor_scores)
+        conf_matrix = confusion_matrix(true_labels, predicted_labels, labels)
+        rejected_count = 0
+        for predicted in predicted_labels:
+            if predicted is None:
+                rejected_count += 1
+        return{
+            "accuracy": acc,
+            "eer": eer,
+            "eer_threshold": eer_threshold,
+            "confusion_matrix": conf_matrix,
+            "rejected_count": rejected_count,
+            "predictions": predictions,
+            "labels": labels,
+        }
+
 
     def get_joint_names(self, movement_name, body_segment):
+        pattern = None
+        for movement in self.pattern_repository.load_patterns():
+            if movement.movement_name == movement_name:
+                pattern = movement
+                break
+        if pattern is None:
+            raise ValueError(f"Couldn't find a pattern named {movement_name}.")
+        all_joint_names = []
+        model = self.feature_extractor.model
+        for joint in model.get_joints():
+            all_joint_names.append(joint.name)
+        if pattern.joints:
+            pattern_joints = set(pattern.joints)
+        else:
+            pattern_joints =set(all_joint_names)
+
+        if body_segment == BodySegment.WHOLE_BODY:
+            segment_joints = set(all_joint_names)
+        else:
+            segment_joints =set(self.body_segment_extra_joints.get(body_segment, []))
+            segments = model.get_segment_joints_map()
+            for body_part in self.body_segment_parts[body_segment]:
+                for joint in segments[body_part]:
+                    segment_joints.add(joint.name)
+
+        joint_names = []
+        for name in all_joint_names:
+            if name in pattern_joints and name in segment_joints:
+                joint_names.append(name)
+        if not joint_names:
+            raise ValueError(f"Couldn't determine any joints for body segment {body_segment.value} in movement {movement_name}.")
+        return joint_names
+
+    def save_results(self, result_samples, test_samples, references):
+        pass
+    def standardize(self, reference_samples, test_samples):
         pass
