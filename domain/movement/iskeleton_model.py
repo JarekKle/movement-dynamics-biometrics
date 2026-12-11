@@ -21,3 +21,23 @@ class ISkeletonModel(ABC):
     @abstractmethod
     def get_angles(self):
         pass
+
+    @abstractmethod
+    def generate_joint_selection_map(self):
+        pass
+
+    @abstractmethod
+    def get_joint_names(self):
+        pass
+
+    @abstractmethod
+    def get_joint_translation_map(self):
+        pass
+
+    @abstractmethod
+    def get_bones_translation_map(self):
+        pass
+
+    @abstractmethod
+    def get_segment_joints_map(self):
+        pass
