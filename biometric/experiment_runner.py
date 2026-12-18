@@ -12,7 +12,6 @@ from biometric.dynamic_time_warping import dtw_distance
 from biometric.feature_extractor import FeatureExtractor
 from biometric.feature_sequence import FeatureSequence
 from domain.movement.kinect.kinect_skeleton_model import KinectSkeletonModel
-from domain.recording.movement_pattern import MovementPattern
 from domain.recording.movement_sample import MovementSample
 from biometric.metrics import accuracy, confusion_matrix, equal_error_rate
 logger = logging.getLogger("movement_biometrics")
@@ -383,6 +382,32 @@ class ExperimentRunner:
 
         statistics = {"feature_names": list(feature_names), "mean": mean.tolist(), "group_scales": group_scales}
         return standardized_references, standardized_tests, statistics
+    @staticmethod
+    def print_test_result(result: ExperimentResult):
+        print(f"=====EXPERIMENT {result.experiment.name}=====\n"
+              f"Time (s): {result.duration_in_seconds:.2f}\n"
+              f"Parameters:\n"
+              f"\tSample rate: {result.experiment.config.desired_sample_rate},\n\tFeatures: {result.experiment.config.features.value},\n"
+              f"\tSegment: {result.experiment.config.body_segment.value},\n\tDerivative DTW: {result.experiment.config.derivative_dtw},\n"
+              f"\tSplit ratio: {result.experiment.config.split_ratio},\n\tInferred weight: {result.experiment.config.inferred_weight}\n"
+              f"Results:\n"
+              f"\t\tAccuracy: {result.accuracy:.4f}\n"
+              f"\t\tEER: {result.eer:.4f}\n"
+              f"\t\tFAR: {result.far:.4f}\n"
+              f"\t\tFRR: {result.frr:.4f}\n"
+              f"===END OF EXPERIMENT===")
+        return [result.experiment.name,
+                result.duration_in_seconds,
+                result.experiment.config.desired_sample_rate,
+                result.experiment.config.features.value,
+                result.experiment.config.body_segment.value,
+                result.experiment.config.derivative_dtw,
+                result.experiment.config.split_ratio,
+                result.experiment.config.inferred_weight,
+                result.accuracy,
+                result.eer,
+                result.far,
+                result.frr]
 
 if __name__ == "__main__":
     json_repo = JsonRecordingRepository("..\\recordings")
@@ -391,13 +416,23 @@ if __name__ == "__main__":
     model = KinectSkeletonModel()
     fe = FeatureExtractor(model, True)
     er = ExperimentRunner(json_repo, sample_repo, pattern_repo, fe, "idk")
-
-
+    names = ["raising arms", "full squat", "jumping jacks", "hand circle", "right hand wave", "disco dance"]
+    sample_rates = [5, 10, 15, 20]
+    features = [    Feature.NORMALIZED_POSITIONS,
+    Feature.ANGLES,
+    Feature.POSITION_VELOCITIES,
+    Feature.ANGLE_VELOCITIES,
+    Feature.ANGLES_AND_VELOCITIES]
+    segments = [BodySegment.UPPER_BODY,
+                BodySegment.LOWER_BODY,
+                BodySegment.WHOLE_BODY]
+    derivatives = [True, False]
+    split_ratios = [0.2, 0.4, 0.6, 0.8]
+    inferred_weights = [0, 0.2, 0.4, 0.6, 1]
 
     classification_config = ClassificationConfig(
         features=Feature.NORMALIZED_POSITIONS
     )
-
 
     experiment = Experiment(
         name="test",
@@ -405,8 +440,92 @@ if __name__ == "__main__":
         config=classification_config,
         users=None
     )
-    names = ["raising arms", "full squat", "jumping jacks", "hand circle", "right hand wave", "disco dance"]
+    results = []
     for name in names:
-        movement_experiment = replace(experiment, movement_name=name)
-        result = er.run(movement_experiment)
-        print(f"{name}: Accuracy: {result.accuracy:.3f} EER: {result.eer:.3f}")
+        experiment = replace(experiment, name=f"NAME {name}")
+        experiment = replace(experiment, movement_name=name)
+        result = er.run(experiment)
+        results.append(er.print_test_result(result))
+    experiment = Experiment(
+        name="test",
+        movement_name="jumping jacks",
+        config=classification_config,
+        users=None
+    )
+    for sample_rate in sample_rates:
+        experiment = replace(experiment, name=f"SAMPLE RATE {sample_rate}")
+        experiment.config = replace(experiment.config, desired_sample_rate=sample_rate)
+        result = er.run(experiment)
+        results.append(er.print_test_result(result))
+    experiment = Experiment(
+        name="test",
+        movement_name="jumping jacks",
+        config=classification_config,
+        users=None
+    )
+    for feature in features:
+        experiment = replace(experiment, name=f"FEATURE {feature.value}")
+        experiment.config = replace(experiment.config, features=feature)
+        result = er.run(experiment)
+        results.append(er.print_test_result(result))
+    experiment = Experiment(
+        name="test",
+        movement_name="jumping jacks",
+        config=classification_config,
+        users=None
+    )
+    for segment in segments:
+        experiment = replace(experiment, name=f"SEGMENT {segment.value}")
+        experiment.config = replace(experiment.config, body_segment=segment)
+        result = er.run(experiment)
+        results.append(er.print_test_result(result))
+    experiment = Experiment(
+        name="test",
+        movement_name="jumping jacks",
+        config=classification_config,
+        users=None
+    )
+    for derivative in derivatives:
+        experiment = replace(experiment, name=f"{'DERIVATIVE' if derivative else 'NON-DERIVATIVE'}")
+        experiment.config = replace(experiment.config, derivative_dtw=derivative)
+        result = er.run(experiment)
+        results.append(er.print_test_result(result))
+    experiment = Experiment(
+        name="test",
+        movement_name="jumping jacks",
+        config=classification_config,
+        users=None
+    )
+    for split_ratio in split_ratios:
+        experiment = replace(experiment, name=f"SPLIT RATIO {split_ratio}")
+        experiment.config = replace(experiment.config, split_ratio=split_ratio)
+        result = er.run(experiment)
+        results.append(er.print_test_result(result))
+    experiment = Experiment(
+        name="test",
+        movement_name="jumping jacks",
+        config=classification_config,
+        users=None
+    )
+    for inferred_weight in inferred_weights:
+        experiment = replace(experiment, name=f"INFERRED WEIGHT {inferred_weight}")
+        experiment.config = replace(experiment.config, inferred_weight=inferred_weight)
+        result = er.run(experiment)
+        results.append(er.print_test_result(result))
+        print(f"=====EXPERIMENT {result.experiment.name}=====\n"
+              f"Time (s): {result.duration_in_seconds:.2f}\n"
+              f"Parameters:\n"
+              f"\tSample rate: {result.experiment.config.desired_sample_rate},\n\tFeatures: {result.experiment.config.features.value},\n"
+              f"\tSegment: {result.experiment.config.body_segment.value},\n\tDerivative DTW: {result.experiment.config.derivative_dtw},\n"
+              f"\tSplit ratio: {result.experiment.config.split_ratio},\n\tInferred weight: {result.experiment.config.inferred_weight}\n"
+              f"Results:\n"
+              f"\t\tAccuracy: {result.accuracy:.4f}\n"
+              f"\t\tEER: {result.eer:.4f}\n"
+              f"\t\tFAR: {result.far:.4f}\n"
+              f"\t\tFRR: {result.frr:.4f}\n"
+              f"===END OF EXPERIMENT===\n\n")
+    print("EXPERIMENT\tTIME\tSAMPLE RATE\tFEATURES\tSEGMENT\tDERIVATIVE\tSPLIT RATIO\tINFERRED\tACCURACY\tEER\tFAR\tFRR")
+    for result in results:
+        for data in result:
+            print(f"{data}\t", end="")
+        print("\n")
