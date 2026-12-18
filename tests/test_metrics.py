@@ -34,3 +34,13 @@ def test_eer_is_one_for_reversed_scores():
 def test_eer_empty_returns_nan():
     eer, threshold = equal_error_rate([], [0.5])
     assert math.isnan(eer)
+
+
+def test_accuracy_returns_zero_when_empty_labels():
+    assert accuracy([], []) == pytest.approx(0.0)
+
+
+def test_eer_returns_nan_when_infinite_distances():
+    result = equal_error_rate([float("nan"),float("nan"),float("nan")],
+                            [float("nan"),float("nan"),float("nan")])
+    assert math.isnan(result[0]) and math.isnan(result[1])

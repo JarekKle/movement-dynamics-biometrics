@@ -1,0 +1,22 @@
+[run]
+source =
+    application
+    biometric
+    domain
+omit =
+    generators/*
+    sources/*
+    tests/*
+    threads/*
+    ui/*
+    main.py
+    build.py
+    run_tests.py
+    application/app_manager.py
+    application/recording_controller.py
+    biometric/feature_extractor_mock.py
+[report]
+skip_empty = True
+exclude_lines =
+    if __name__ == .__main__.:
+    @abstractmethod
