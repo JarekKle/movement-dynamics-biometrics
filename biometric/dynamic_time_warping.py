@@ -14,6 +14,16 @@ def dtw_distance(values_a, values_b, bandwidth=1.0, weights_a=None, weights_b=No
         raise ValueError("DTW cannot compare empty sequences.")
     if values_a.shape[1] != values_b.shape[1]:
         raise ValueError(f"Sequences have different numbers of features: {values_a.shape[1]}:{values_b.shape[1]}.")
+    if weights_a is not None and weights_b is not None:
+        weights_a = np.asarray(weights_a, dtype=float)
+        weights_b = np.asarray(weights_b, dtype=float)
+        if weights_a.ndim == 1:
+            weights_a = weights_a[:, np.newaxis]
+        if weights_b.ndim == 1:
+            weights_b = weights_b[:, np.newaxis]
+        if weights_a.shape != values_a.shape or weights_b.shape != values_b.shape:
+            raise ValueError("Weights must have the same shape as values.")
+
     if derivative_dtw:
         if n < 2 or m < 2:
             raise ValueError("Derivative DTW requires at least 2 frames in both sequences.")
