@@ -14,6 +14,8 @@ from application.movement_pattern_repository import MovementPatternRepository
 from application.movement_sample_repository import MovementSampleRepository
 from application.recording_details import RecordingDetails
 from biometric.biometric_system import BiometricSystem
+from biometric.experiment_runner import ExperimentRunner
+from biometric.feature_extractor import FeatureExtractor
 from domain.movement.kinect.kinect_skeleton_model import KinectSkeletonModel
 from application.json_recording_repository import JsonRecordingRepository
 from application.recording_controller import RecordingController
@@ -452,3 +454,8 @@ class AppManager(QWidget):
         if recording is None:
             raise FileNotFoundError(f"Skeleton image recording {image_recording_id} does not exist.")
         return recording
+
+    def create_experiment_runner(self):
+        return ExperimentRunner(self.recording_repository, self.movement_sample_repository,
+                                self.movement_pattern_repository, FeatureExtractor(self.skeleton_model, True),
+                                str(resolve_data_path("experiments")))

@@ -116,12 +116,12 @@ class DataBrowseWindow(QWidget):
 
     def refresh_data(self):
         self.show_details(None)
-        error = None
+        error_message = None
         try:
             rows = self.load_rows()
         except ValueError as error:
             rows = []
-            error = str(error)
+            error_message = str(error)
 
         self.sample_table.setSortingEnabled(False)
         self.sample_table.setRowCount(0)
@@ -133,8 +133,8 @@ class DataBrowseWindow(QWidget):
         self.fill_filter(self.user_filter, "All users", 1)
         self.user_filter.setEnabled(self.data_type_input.currentText() == "Samples")
         self.apply_filters()
-        if error:
-            self.count_label.setText(error)
+        if error_message:
+            self.count_label.setText(error_message)
 
     def on_selection_changed(self):
         selected = self.sample_table.selectedItems()
@@ -153,20 +153,25 @@ class DataBrowseWindow(QWidget):
         self.play(image_recording_id)
 
     def load_rows(self):
+
         rows = []
         if self.data_type_input.currentText() == "Samples":
             for sample in self.app_manager.get_movement_samples():
                 values = [sample.movement_name, sample.username, sample.session_id[:8], sample.sample_index,
                           sample.frame_count, sample.recorded_at.replace("T", " ")]
-                image_id = os.path.splitext(sample.image_recording_file)[0]
-                rows.append((values, sample.recording_id, image_id))
+                image_id = None
+                if sample.image_recording_file:
+                    image_id = os.path.splitext(sample.image_recording_file)[0]
+                    rows.append((values, sample.recording_id, image_id))
         else:
             for pattern in self.app_manager.get_movement_patterns():
                 values = [pattern.movement_name, "", "", "", pattern.frame_count,
                           pattern.registered_at.replace("T", " ")]
-                recording_id = os.path.splitext(pattern.recording_file)[0]
-                image_id = os.path.splitext(pattern.image_recording_file)[0]
-                rows.append((values, recording_id, image_id))
+                image_id = None
+                if pattern.image_recording_file:
+                    image_id = os.path.splitext(pattern.image_recording_file)[0]
+                    recording_id = os.path.splitext(pattern.recording_file)[0]
+                    rows.append((values, recording_id, image_id))
         return rows
 
     def add_row(self, values, recording_id, image_recording_id):
@@ -195,7 +200,8 @@ class DataBrowseWindow(QWidget):
         self.selected_recording_id = details.recording_id
         if details.action == "RECREATE":
             is_sample = True
-        is_sample = False
+        else:
+            is_sample = False
         if is_sample:
             record_type = "Sample"
             sample = f"({details.sample_index}/{details.sample_count}"
@@ -208,6 +214,16 @@ class DataBrowseWindow(QWidget):
             quality = (f"{details.tracked_ratio:.0%} tracked, {details.inferred_ratio:.0%} inferred, "
                        f"{details.not_tracked_ratio:.0%} not tracked")
         all_joints = len(self.app_manager.skeleton_model.get_joints())
+        if details.joints:
+            self.detail_labels["Recorded joints"].setToolTip(", ".join(details.joints))
+        else:
+            self.detail_labels["Recorded joints"].setToolTip("")
+        if details.actual_sample_rate is None:
+            self.detail_labels["Sample rate"].setText(f"configured {details.sample_rate:g} Hz")
+        else:
+            self.detail_labels["Sample rate"].setText(
+                f"{details.actual_sample_rate:.1f} Hz recorded (configured {details.sample_rate:g} Hz)")
+
         if not details.joints:
             joints = "-"
         else:
@@ -233,6 +249,10 @@ class DataBrowseWindow(QWidget):
         QDesktopServices.openUrl(QUrl.fromLocalFile(os.path.dirname(path)))
 
     def play(self, image_recording_id):
+        if image_recording_id is None:
+            self.preview_label.clear()
+            self.preview_label.setText("No playback recorded")
+            return
         try:
             image_recording = self.app_manager.load_image_recording(image_recording_id)
         except (FileNotFoundError, ValueError) as error:
@@ -245,9 +265,52 @@ class DataBrowseWindow(QWidget):
         else:
             self.preview_label.clear()
 
-    # TODO apply filters
     def apply_filters(self):
-        pass
+        search = self.search_input.text().strip().lower()
+        movement = None
+        user = None
+        if self.movement_filter.currentIndex() > 0:
+            movement = self.movement_filter.currentText()
+        if self.user_filter.isEnabled() and self.user_filter.currentIndex() > 0:
+            user = self.user_filter.currentText()
+
+        visible_count = 0
+        for row in range(self.sample_table.rowCount()):
+            match = True
+            if movement is not None and self.sample_table.item(row, 0).text() != movement:
+                match = False
+            if user is not None and self.sample_table.item(row, 1).text() != user:
+                match = False
+            if match and search:
+                row_text = ""
+                for column in range(self.sample_table.columnCount()):
+                    item = self.sample_table.item(row, column)
+                    if item is not None:
+                        row_text += item.text().lower() + " "
+                if search not in row_text:
+                    match = False
+            self.sample_table.setRowHidden(row, not match)
+            if match:
+                visible_count += 1
+        selected = self.sample_table.selectedItems()
+        if selected and self.sample_table.isRowHidden(selected[0].row()):
+            self.sample_table.clearSelection()
+
+        self.count_label.setText(f"{visible_count} of {self.sample_table.rowCount()} recordings")
 
     def fill_filter(self, combo, all_text, column):
-        pass
+        previous = combo.currentText()
+        values = set()
+        for row in range(self.sample_table.rowCount()):
+            item = self.sample_table.item(row, column)
+            if item is not None and item.text() != "":
+                values.add(item.text())
+        combo.blockSignals(True)
+        combo.clear()
+        combo.addItem(all_text)
+        combo.addItems(sorted(values))
+        index = combo.findText(previous)
+        if index < 0:
+            index = 0
+        combo.setCurrentIndex(index)
+        combo.blockSignals(False)
