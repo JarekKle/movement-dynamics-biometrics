@@ -215,8 +215,6 @@ class RegistrationWindow(QWidget):
         return source_status
     def select_joints(self):
         self.app_manager.select_joints()
-    def get_joint_selection_map(self):
-        self.app_manager.get_joint_selection_map()
 
     def update_tracking_panel(self):
         joint_states = self.app_manager.get_joint_tracking_states()
