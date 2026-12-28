@@ -8,13 +8,13 @@ from domain.recording.movement_pattern import MovementPattern
 class MovementPatternRepository:
     INDEX_FILE_NAME = "movement_patterns.json"
 
-    def __init__(self, directory: str):
+    def __init__(self, directory: str) -> None:
         self.directory = directory
 
-    def set_directory(self, directory):
+    def set_directory(self, directory: str) -> None:
         self.directory = directory
 
-    def get_index_path(self):
+    def get_index_path(self) -> str:
         return os.path.join(self.directory, self.INDEX_FILE_NAME)
 
     def load_patterns(self) -> list[MovementPattern]:
@@ -32,7 +32,7 @@ class MovementPatternRepository:
         except (OSError, json.JSONDecodeError, TypeError, AttributeError) as error:
             raise ValueError(f"Movement pattern index {path} cannot be read: {error}") from error
 
-    def save_patterns(self, patterns: list[MovementPattern]):
+    def save_patterns(self, patterns: list[MovementPattern]) -> None:
         os.makedirs(self.directory, exist_ok=True)
         path = self.get_index_path()
         temp_path = path + ".tmp"
@@ -40,14 +40,14 @@ class MovementPatternRepository:
             json.dump({"patterns": [asdict(pattern) for pattern in patterns]}, file, indent=2, ensure_ascii=False)
         os.replace(temp_path, path)  # the index is never left half-written
 
-    def add_pattern(self, pattern: MovementPattern):
+    def add_pattern(self, pattern: MovementPattern) -> None:
         patterns = self.load_patterns()
         if self._find(patterns, pattern.movement_name) is not None:
             raise ValueError(f"Movement pattern '{pattern.movement_name}' is already registered.")
         patterns.append(pattern)
         self.save_patterns(patterns)
 
-    def contains(self, movement_name) -> bool:
+    def contains(self, movement_name: str) -> bool:
         return self._find(self.load_patterns(), movement_name) is not None
 
     def get_pattern_count(self) -> int:
@@ -57,7 +57,7 @@ class MovementPatternRepository:
         return [pattern.movement_name for pattern in self.load_patterns()]
 
     @staticmethod
-    def _find(patterns, movement_name):
+    def _find(patterns: list[MovementPattern], movement_name: str) -> MovementPattern | None:
         wanted = movement_name.strip().casefold()
         for pattern in patterns:
             if pattern.movement_name.strip().casefold() == wanted:

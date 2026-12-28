@@ -1,5 +1,6 @@
 from enum import Enum
 
+
 class TrackingStatus(Enum):
     SOURCE_DISCONNECTED = 0
     SOURCE_READY = 1

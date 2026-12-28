@@ -14,10 +14,14 @@ class Matching(Enum):
     MIN = "min"
     MEAN = "mean"
     KNN = "knn"
+
+
 class BodySegment(Enum):
     UPPER_BODY = "upper_body"
     LOWER_BODY = "lower_body"
     WHOLE_BODY = "whole_body"
+
+
 @dataclass
 class ClassificationConfig:
     body_segment: BodySegment = BodySegment.WHOLE_BODY
@@ -56,4 +60,3 @@ class ClassificationConfig:
         if self.k < 1:
             errors.append("k must be not less than 1.")
         return errors
-

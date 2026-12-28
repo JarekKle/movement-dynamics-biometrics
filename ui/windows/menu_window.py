@@ -3,10 +3,9 @@ from __future__ import annotations
 from datetime import datetime
 
 from PyQt6.QtCore import QUrl
-from PyQt6.QtGui import QDesktopServices
-from PyQt6.QtWidgets import QStackedWidget, QWidget, QVBoxLayout, QLabel, QGroupBox, QHBoxLayout, QApplication, \
+from PyQt6.QtGui import QDesktopServices, QShowEvent
+from PyQt6.QtWidgets import QGroupBox, QHBoxLayout, QApplication, \
     QSizePolicy, QFormLayout
-from PyQt6 import QtCore
 from PyQt6.QtWidgets import QWidget, QPushButton, QVBoxLayout, QLabel
 
 from application import app_paths
@@ -14,7 +13,7 @@ from domain.recording.recording_action import RecordingAction
 
 
 class MenuWindow(QWidget):
-    def __init__(self, app_manager):
+    def __init__(self, app_manager: "AppManager"):
         super().__init__()
         self.app_manager = app_manager
 
@@ -34,7 +33,6 @@ class MenuWindow(QWidget):
 
         content_row = QHBoxLayout()
         content_row.setSpacing(20)
-
 
         nav_box = QGroupBox("Navigation")
         nav_row = QVBoxLayout(nav_box)
@@ -107,23 +105,25 @@ class MenuWindow(QWidget):
         layout.addLayout(option_row)
         self.setLayout(layout)
 
-    def showEvent(self, event):
+    def showEvent(self, event: QShowEvent) -> None:
         super().showEvent(event)
         self.refresh_database_summary()
 
-    def register_movement_pattern(self):
+    def register_movement_pattern(self) -> None:
         self.app_manager.show_registration_window(RecordingAction.REGISTER)
 
-    def record_new_movement(self):
+    def record_new_movement(self) -> None:
         self.app_manager.show_registration_window(RecordingAction.RECREATE)
 
-    def open_data_folder(self):
+    @staticmethod
+    def open_data_folder() -> None:
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(app_paths.data_dir())))
 
-    def exit_app(self):
+    @staticmethod
+    def exit_app() -> None:
         QApplication.instance().quit()
 
-    def refresh_database_summary(self):
+    def refresh_database_summary(self) -> None:
         try:
             summary = self.app_manager.get_dataset_summary()
             error = None

@@ -1,22 +1,24 @@
 from __future__ import annotations
 
+from types import TracebackType
+from typing import Any
+from comtypes import COMError
 from pykinect2 import PyKinectRuntime, PyKinectV2
 
-from domain.movement.kinect.joint_2d import Joint2D
 from domain.movement.kinect.kinect_joints import KinectJoints
 from sources.isource import ISource
 import numpy as np
+import time
 
 
 class KinectSource(ISource):
-    def __init__(self):
+    def __init__(self) -> None:
         self._running = False
-        self._kinect: PyKinectRuntime.PyKinectRuntime() = None
+        self._kinect: PyKinectRuntime.PyKinectRuntime | None = None
         self.frame_types = (
                 PyKinectV2.FrameSourceTypes_Color |
                 PyKinectV2.FrameSourceTypes_Body
         )
-        # do usunięcia
         self._joint_cords = {}
         self._last_body_frame = None
         self._last_color_frame = None
@@ -29,22 +31,22 @@ class KinectSource(ISource):
         self.open()
         return self
 
-    def __exit__(self, exc_type, exc_val, exc_tb):
+    def __exit__(self, exc_type: type[BaseException] | None, exc_val: BaseException | None,
+                 exc_tb: TracebackType | None) -> None:
         self.close()
 
-
-    def configure(self, **kwargs):
+    def configure(self, **kwargs: Any) -> None:
         if "frame_types" in kwargs:
             self.frame_types = kwargs["frame_types"]
 
-    def open(self):
+    def open(self) -> None:
         if self.is_opened():
             self.start()
             return
         self._kinect = PyKinectRuntime.PyKinectRuntime(self.frame_types)
         self.start()
 
-    def close(self):
+    def close(self) -> None:
         if self.is_opened():
             self._kinect.close()
             self._kinect = None
@@ -53,10 +55,11 @@ class KinectSource(ISource):
         self._new_body_frame = False
         self._body_frame_timestamp = None
 
-    def stop(self):
+    def stop(self) -> None:
         if self.is_opened():
             self._running = False
-    def start(self):
+
+    def start(self) -> None:
         if self.is_opened():
             self._running = True
 
@@ -68,12 +71,14 @@ class KinectSource(ISource):
             return False
         try:
             return self._kinect._sensor.IsAvailable
-        except Exception:
+        except (COMError, ValueError, OSError):
             return False
+
     def is_running(self) -> bool:
         return self._running
 
-    def read_body(self):
+    def read_body(self) -> None:
+        self._new_body_frame = False
         if not self.is_opened() or not self.is_running():
             return None
         frame_time = self._kinect._last_body_frame_time
@@ -88,21 +93,20 @@ class KinectSource(ISource):
         self._new_body_frame = True
         return None
 
-    def read_color(self):
+    def read_color(self) -> None:
         if not self.is_opened() or not self.is_running():
             return None
         if self._kinect.has_new_color_frame():
             self._last_color_frame = self._kinect.get_last_color_frame()
         return None
 
-
-    def get_color_frame(self):
+    def get_color_frame(self) -> np.ndarray | None:
         return self._last_color_frame
 
-    def get_body_frame(self):
+    def get_body_frame(self) -> Any:
         return self._last_body_frame
 
-    def update(self):
+    def update(self) -> None:
         if not self.is_available():
             self._last_body_frame = None
             self._last_color_frame = None
@@ -111,14 +115,14 @@ class KinectSource(ISource):
         self.read_color()
         self.read_body()
 
-    def joint_xyz(self, joint):
+    def joint_xyz(self, joint: Any) -> np.ndarray:
         return np.array([
             joint.Position.x,
             joint.Position.y,
             joint.Position.z
         ])
 
-    def count_tracked_bodies(self):
+    def count_tracked_bodies(self) -> int | None:
         if not self.is_opened() or not self.is_running():
             return None
         if self._last_body_frame is None:
@@ -128,7 +132,8 @@ class KinectSource(ISource):
             if body.is_tracked:
                 body_count += 1
         return body_count
-    def get_joints_raw(self) -> dict:
+
+    def get_joints_raw(self) -> dict | None:
         joint_cords_raw = {}
         if not self.is_opened() or not self.is_running():
             return None
@@ -144,13 +149,11 @@ class KinectSource(ISource):
                 joints = body.joints
 
                 for joint in KinectJoints.get_joints():
-                    x = joints[joint].Position.x
-                    y = joints[joint].Position.y
-                    z = joints[joint].Position.z
                     tracked = joints[joint].TrackingState
                     joint_cords_raw[joint] = [self.joint_xyz(joints[joint]), tracked]
         return joint_cords_raw
-    def joints_2d(self):
+
+    def joints_2d(self) -> Any:
         body_frame = self._last_body_frame
         if body_frame is not None:
             for i in range(self._kinect.max_body_count):
@@ -163,10 +166,10 @@ class KinectSource(ISource):
                 joint_points = self._kinect.body_joints_to_color_space(joints)
                 return joint_points
 
-    def get_joint_cords(self):
+    def get_joint_cords(self) -> dict:
         return self._joint_cords
 
-    def update_joint_cords(self):
+    def update_joint_cords(self) -> None:
         if not self.is_opened() or not self.is_running():
             return
         if self._last_body_frame is not None:
@@ -179,9 +182,6 @@ class KinectSource(ISource):
                 joints = body.joints
 
                 for joint in KinectJoints.get_joints():
-                    x = joints[joint].Position.x
-                    y = joints[joint].Position.y
-                    z = joints[joint].Position.z
                     self._joint_cords[joint] = self.joint_xyz(joints[joint])
 
     def has_new_body_frame(self) -> bool:

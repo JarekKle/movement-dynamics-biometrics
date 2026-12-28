@@ -56,12 +56,13 @@ class AppConfig:
         if not self.recording_config.directory:
             errors.append("No recording directory found. Enter directory path.")
         if not MIN_SAMPLES_PER_SESSION <= self.recording_config.samples_per_session <= MAX_SAMPLES_PER_SESSION:
-            errors.append(f"Samples per session must be between {MIN_SAMPLES_PER_SESSION} and {MAX_SAMPLES_PER_SESSION}")
+            errors.append(
+                f"Samples per session must be between {MIN_SAMPLES_PER_SESSION} and {MAX_SAMPLES_PER_SESSION}")
 
         return errors
 
 
-def _known_parameters(cls, parameters: dict) -> dict:
+def _known_parameters(cls: type, parameters: dict) -> dict:
     names = {fld.name for fld in fields(cls)}
     known_params = {}
     for key, value in parameters.items():
@@ -71,7 +72,7 @@ def _known_parameters(cls, parameters: dict) -> dict:
 
 
 class ConfigRepository:
-    def __init__(self, path="config.json"):
+    def __init__(self, path: str = "config.json"):
         self.path = path
 
     def load(self) -> AppConfig:
@@ -80,7 +81,7 @@ class ConfigRepository:
                 raw_config = json.load(f)
             config = AppConfig(
                 source_config=SourceConfig(**_known_parameters(SourceConfig,
-                                           raw_config.get("source_config", {}))),
+                                                               raw_config.get("source_config", {}))),
                 display_config=DisplayConfig(**_known_parameters(DisplayConfig,
                                                                  raw_config.get("display_config", {}))),
                 recording_config=RecordingConfig(**_known_parameters(RecordingConfig,
@@ -89,12 +90,11 @@ class ConfigRepository:
             )
         except (OSError, json.JSONDecodeError, TypeError):
             return AppConfig()
-        if len(config.validate_settings())==0:
+        if len(config.validate_settings()) == 0:
             return config
         else:
             return AppConfig()
 
-    def save(self, config: AppConfig):
+    def save(self, config: AppConfig) -> None:
         with open(self.path, "w") as f:
             json.dump(asdict(config), f, indent=2)
-            

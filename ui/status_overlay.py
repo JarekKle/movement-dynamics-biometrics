@@ -5,26 +5,31 @@ from PyQt6.QtWidgets import QLabel
 
 from domain.recording.recording_state import RecordingState
 from sources.tracking_status import TrackingStatus
+from ui.camera_label import CameraLabel
 
 
 class Position(Enum):
     TOP_LEFT = "Top left",
     CENTER = "Center",
     BOTTOM = "Bottom left",
+
+
 class LabelColor(Enum):
     GREEN = "#4bae49"
     YELLOW = "#feb200"
     RED = "#e43834"
 
+
 class StatusOverlay(QLabel):
-    def __init__(self, camera_label):
+    def __init__(self, camera_label: CameraLabel) -> None:
         super().__init__(camera_label)
         self.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self._last_params = None
         self.hide()
 
-    def show_status(self, source_status, recording_status, remaining_seconds):
+    def show_status(self, source_status: TrackingStatus, recording_status: RecordingState,
+                    remaining_seconds: int) -> None:
         messages = {
             TrackingStatus.SOURCE_DISCONNECTED: ("Camera disconnected", LabelColor.RED),
             TrackingStatus.SOURCE_PAUSED: ("Camera paused", LabelColor.YELLOW),
@@ -48,14 +53,14 @@ class StatusOverlay(QLabel):
         else:
             self.hide_text()
 
-    def is_params_changed(self, text, color, position, size):
+    def is_params_changed(self, text: str, color: LabelColor, position: Position, size: float) -> bool:
         return [text, color, position, size] == self._last_params
 
-    def display_text(self, text, color, position, size):
+    def display_text(self, text: str, color: LabelColor, position: Position, size: float) -> None:
         parent = self.parentWidget()
         if self.is_params_changed(text, color, position, size):
             return
-        self._last_params =[text, color, position, size]
+        self._last_params = [text, color, position, size]
         font_px = max(14, int(parent.height() * size))
         html = f"<div style='font-size:{font_px}px; font-weight:bold; color:{color.value}'>{text}</div>"
         self.setText(html)
@@ -75,7 +80,7 @@ class StatusOverlay(QLabel):
         self.raise_()
         self.show()
 
-    def hide_text(self):
+    def hide_text(self) -> None:
         if self._last_params is not None:
             self._last_params = None
             self.hide()

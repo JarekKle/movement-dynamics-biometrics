@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-import json
 import logging
 import os
 from datetime import datetime
 from enum import Enum
 
+import numpy as np
 from PyQt6.QtWidgets import QStackedWidget, QWidget, QVBoxLayout, QMessageBox
 
 from application.app_config import ConfigRepository, AppConfig
@@ -19,12 +19,18 @@ from biometric.feature_extractor import FeatureExtractor
 from domain.movement.kinect.kinect_skeleton_model import KinectSkeletonModel
 from application.json_recording_repository import JsonRecordingRepository
 from application.recording_controller import RecordingController
+from domain.movement.skeleton_joints import SkeletonJoints
 from domain.recording.movement_pattern import MovementPattern
+from domain.recording.movement_sample import MovementSample
+from domain.recording.recording_action import RecordingAction
 from domain.recording.recording_state import RecordingState
+from domain.recording.skeleton_image_recording import SkeletonImageRecording
+from domain.recording.skeleton_recording import SkeletonRecording
 from sources.kinect.kinect_skeleton_renderer import KinectSkeletonRenderer
 from sources.kinect.kinect_source import KinectSource
 from sources.source_controller import SourceController
 from sources.source_registry import SourceRegistry
+from sources.tracking_status import TrackingStatus
 from ui.windows.classification_window import ClassificationWindow
 from ui.kinect_joint_selection_dialog import KinectJointSelectionDialog
 from ui.windows.config_window import ConfigWindow
@@ -42,10 +48,12 @@ class AppStates(Enum):
     CONFIG = 4,
     BROWSE = 5
 
+
 logger = logging.getLogger("movement_biometrics")
 
+
 class AppManager(QWidget):
-    def __init__(self, config_repository: ConfigRepository):
+    def __init__(self, config_repository: ConfigRepository) -> None:
         """
         Initialize an AppManager object.
         """
@@ -91,9 +99,10 @@ class AppManager(QWidget):
         layout.addWidget(self.stack)
         self.setLayout(layout)
 
-    def _is_recording_active(self):
+    def _is_recording_active(self) -> bool:
         return self.get_recording_status() in (RecordingState.COUNTING_DOWN, RecordingState.RECORDING)
-    def start_recording(self, metadata=None):
+
+    def start_recording(self, metadata: dict | None = None) -> None:
         """
         Activate a method in the recording controller to start recording.
         :return:
@@ -102,14 +111,16 @@ class AppManager(QWidget):
             return
         self.recording_controller.start_recording(metadata)
 
-    def stop_recording(self):
+    def stop_recording(self) -> None:
         """
         Activate a method in the recording controller to stop recording.
         :return: A dictionary of recorded joints and a dictionary of joints position on the screen.
         :rtype: dict
         """
         self.recording_controller.stop_recording()
-    def handle_recording_finish(self, recording, skeleton_image_recording=None):
+
+    def handle_recording_finish(self, recording: SkeletonRecording,
+                                skeleton_image_recording: SkeletonImageRecording | None = None) -> None:
         if self._app_state == AppStates.REGISTRATION and self.registration_window is not None:
             self.registration_window.handle_recording_finish(recording, skeleton_image_recording)
             return
@@ -120,7 +131,7 @@ class AppManager(QWidget):
         except OSError as error:
             QMessageBox.critical(self, "Error occurred. Unable to save files.", str(error))
 
-    def save_recording(self, recording=None):
+    def save_recording(self, recording: SkeletonRecording | SkeletonImageRecording | None = None) -> None:
         """
         :param recording: A dictionary of recorded joints obtained from method AppManager.stop_recording() (could either be a recording or a skeleton image recording).
         :type recording: dict
@@ -130,21 +141,21 @@ class AppManager(QWidget):
             return
         self.recording_controller.save_recording(recording)
 
-    def get_recording_status(self):
+    def get_recording_status(self) -> RecordingState:
         """
         :return: attribute state of object self.recording_controller
         :rtype: RecordingState
         """
         return self.recording_controller.get_recording_status()
 
-    def get_recording_countdown_seconds(self):
+    def get_recording_countdown_seconds(self) -> int:
         """
         :return: attribute remaining_seconds of object self.recording_controller
         :rtype: int
         """
         return self.recording_controller.get_recording_countdown_seconds()
 
-    def show_menu_window(self):
+    def show_menu_window(self) -> None:
         """
         Sets currently displayed window to Menu and changed app's state to AppStates.MENU
         """
@@ -155,7 +166,7 @@ class AppManager(QWidget):
         self.stack.setCurrentWidget(self.menu_window)
         self._app_state = AppStates.MENU
 
-    def show_movement_testing_window(self):
+    def show_movement_testing_window(self) -> None:
         """
         Sets currently displayed window to Movement testing window and changed app's state to AppStates.TESTING
         """
@@ -166,7 +177,7 @@ class AppManager(QWidget):
         self._app_state = AppStates.TESTING
         self.source_controller.source.open()
 
-    def show_registration_window(self, action=None):
+    def show_registration_window(self, action: RecordingAction | None = None) -> None:
         """
         Sets currently displayed window to Registration window and changed app's state to AppStates.REGISTRATION
         """
@@ -178,7 +189,8 @@ class AppManager(QWidget):
         self.stack.setCurrentWidget(self.registration_window)
         self._app_state = AppStates.REGISTRATION
         self.source_controller.source.open()
-    def show_classification_window(self):
+
+    def show_classification_window(self) -> None:
         """
         Sets currently displayed window to Classification window and changed app's state to AppStates.CLASSIFICATION
         """
@@ -189,7 +201,7 @@ class AppManager(QWidget):
         self.stack.setCurrentWidget(self.classification_window)
         self._app_state = AppStates.CLASSIFICATION
 
-    def show_config_window(self):
+    def show_config_window(self) -> None:
         """
         Sets currently displayed window to Configuration window and changes app's state to AppStates.CONFIG
         """
@@ -203,7 +215,7 @@ class AppManager(QWidget):
         self.stack.setCurrentWidget(self.config_window)
         self._app_state = AppStates.CONFIG
 
-    def show_data_browse_window(self):
+    def show_data_browse_window(self) -> None:
         if self._is_recording_active():
             return
         self.source_controller.source.close()
@@ -212,10 +224,11 @@ class AppManager(QWidget):
             self.stack.addWidget(self.data_browse_window)
         self.stack.setCurrentWidget(self.data_browse_window)
         self._app_state = AppStates.BROWSE
-    def show_about_window(self):
+
+    def show_about_window(self) -> None:
         pass
 
-    def get_new_frame(self, target_size=None):
+    def get_new_frame(self, target_size: tuple[int, int] | None = None) -> np.ndarray | None:
         """
         Receives new frame from a source controller and passes it to recording controller, if currently recording.
         :return: New color frame received from source controller.
@@ -233,7 +246,7 @@ class AppManager(QWidget):
                 self.recording_controller.add_frames(None, None)
         return new_frame
 
-    def get_normalized_joints(self):
+    def get_normalized_joints(self) -> dict:
         """
 
         :return:
@@ -242,40 +255,40 @@ class AppManager(QWidget):
         self.biometric_system.normalize_joints_by_shoulder_distance(joints)
         return self.biometric_system.get_joint_cords_normalized()
 
-    def get_angles(self):
+    def get_angles(self) -> dict:
         joints = self.source_controller.get_joints_raw()
         self.biometric_system.calculate_angles(joints)
         return self.biometric_system.get_angles()
 
-    def update_joints(self):
+    def update_joints(self) -> None:
         self.source_controller.source.update_joint_cords()
 
-    def get_joint_cords(self):
+    def get_joint_cords(self) -> dict:
         return self.source_controller.source.get_joint_cords()
 
-    def get_joint_selection_map(self):
+    def get_joint_selection_map(self) -> dict[SkeletonJoints, int]:
         return self.joint_selection_map
 
-    def stop_source(self):
+    def stop_source(self) -> None:
         self.source_controller.source.stop()
 
-    def start_source(self):
+    def start_source(self) -> None:
         self.source_controller.source.start()
 
-    def open_source(self):
+    def open_source(self) -> None:
         self.source_controller.source.open()
 
-    def close_source(self):
+    def close_source(self) -> None:
         self.source_controller.source.close()
 
-    def get_last_tracking_status(self):
+    def get_last_tracking_status(self) -> TrackingStatus:
         return self.source_controller.get_tracking_status()
 
-    def get_tracking_status(self):
+    def get_tracking_status(self) -> TrackingStatus:
         self.source_controller.determine_tracking_status()
         return self.source_controller.get_tracking_status()
 
-    def select_joints(self):
+    def select_joints(self) -> None:
         if self._is_recording_active():
             return
         if self._stored_joint_selection_map is not None:
@@ -293,17 +306,17 @@ class AppManager(QWidget):
                 self.config_repository.save(self.config)
             except OSError as error:
                 QMessageBox.critical(self, "Cannot save movement samples", str(error))
-    def get_fps_range(self):
+
+    def get_fps_range(self) -> list[int]:
         return [self.source_controller.min_fps, self.source_controller.max_fps]
 
-    def _get_joints_map_from_config(self):
+    def _get_joints_map_from_config(self) -> dict[SkeletonJoints, bool]:
         selection = self.skeleton_model.generate_joint_selection_map()
         for joint in selection:
             selection[joint] = self.config.joint_selection_map.get(joint.name, True)
         return selection
 
-
-    def apply_config(self, config: AppConfig):
+    def apply_config(self, config: AppConfig) -> bool:
         if self._is_recording_active():
             raise RuntimeError("Cannot change configuration while recording")
         if config.source_config.source != self.config.source_config.source:
@@ -315,7 +328,8 @@ class AppManager(QWidget):
 
         self.skeleton_renderer.set_allow_inferred(src_conf.allow_inferred)
         self.biometric_system.set_allow_inferred(src_conf.allow_inferred)
-        self.source_controller.configure(allow_inferred=src_conf.allow_inferred, dynamic_tracking=src_conf.dynamic_tracking)
+        self.source_controller.configure(allow_inferred=src_conf.allow_inferred,
+                                         dynamic_tracking=src_conf.dynamic_tracking)
         self.skeleton_renderer.configure(src_conf.allow_inferred)
         self.recording_repository.set_directory(str(resolve_data_path(rec_conf.directory)))
         self.movement_pattern_repository.set_directory(str(resolve_data_path(rec_conf.directory)))
@@ -329,7 +343,7 @@ class AppManager(QWidget):
         self.config_repository.save(config)
         return need_restart
 
-    def get_joint_tracking_states(self):
+    def get_joint_tracking_states(self) -> dict[SkeletonJoints, int] | None:
         joints_raw = self.source_controller.source.get_joints_raw()
         if joints_raw is None:
             return None
@@ -338,13 +352,15 @@ class AppManager(QWidget):
             joint_states[joint] = int(joint_cords[1])
         return joint_states
 
-    def is_movement_pattern_registered(self, movement_name):
+    def is_movement_pattern_registered(self, movement_name: str) -> bool:
         return self.movement_pattern_repository.contains(movement_name)
 
-    def get_movement_pattern_count(self):
+    def get_movement_pattern_count(self) -> int:
         return self.movement_pattern_repository.get_pattern_count()
 
-    def register_movement_pattern(self, movement_name, recording, skeleton_image_recording, description=None):
+    def register_movement_pattern(self, movement_name: str, recording: SkeletonRecording,
+                                  skeleton_image_recording: SkeletonImageRecording,
+                                  description: str | None = None) -> int:
         if self.movement_pattern_repository.contains(movement_name):
             raise ValueError(f"Movement pattern '{movement_name}' is already registered.")
         self.save_recording(recording)
@@ -363,17 +379,17 @@ class AppManager(QWidget):
         self.movement_pattern_repository.add_pattern(pattern)
         return self.movement_pattern_repository.get_pattern_count()
 
-    def get_movement_patterns(self):
+    def get_movement_patterns(self) -> list[MovementPattern]:
         return self.movement_pattern_repository.load_patterns()
 
-    def load_movement_pattern_recording(self, pattern):
+    def load_movement_pattern_recording(self, pattern: MovementPattern) -> SkeletonRecording:
         recording_id = os.path.splitext(pattern.image_recording_file)[0]
         recording = self.recording_repository.load_skeleton_recording(recording_id)
         if recording is None:
             raise FileNotFoundError(f"Recording file '{pattern.image_recording_file} does not exist.")
         return recording
 
-    def set_session_joint_selection(self, joint_names):
+    def set_session_joint_selection(self, joint_names: list[str]) -> bool:
         names = list(joint_names)
         selection = {}
         for joint in self.joint_selection_map:
@@ -386,14 +402,14 @@ class AppManager(QWidget):
         self.source_controller.set_joint_selection_map(self.joint_selection_map)
         return True
 
-    def restore_joint_selection(self):
+    def restore_joint_selection(self) -> None:
         if self._stored_joint_selection_map is None:
             return
         self.joint_selection_map = self._stored_joint_selection_map
         self._stored_joint_selection_map = None
         self.source_controller.set_joint_selection_map(self.joint_selection_map)
 
-    def save_movement_samples(self, samples):
+    def save_movement_samples(self, samples: list[tuple[SkeletonRecording, SkeletonImageRecording]]) -> int:
         indexes = []
         for recording, skeleton_image_recording in samples:
             self.save_recording(recording)
@@ -406,14 +422,15 @@ class AppManager(QWidget):
             self._rebuild_sample_index()
         return len(samples)
 
-    def get_sample_recording_directories(self):
+    def get_sample_recording_directories(self) -> list[str]:
         directory = self.recording_repository.directory
         return [os.path.join(directory, "movement_recordings"), directory]
 
-    def _rebuild_sample_index(self):
-        return self.movement_sample_repository.remake_sample_file_from_recordings(self.get_sample_recording_directories())
+    def _rebuild_sample_index(self) -> int:
+        return self.movement_sample_repository.remake_sample_file_from_recordings(
+            self.get_sample_recording_directories())
 
-    def validate_sample_index(self):
+    def validate_sample_index(self) -> None:
         if self.movement_sample_repository.is_index_exist():
             return
         try:
@@ -421,9 +438,7 @@ class AppManager(QWidget):
         except OSError as error:
             logger.warning("Cannot build the movement sample index: %s", error)
 
-
-
-    def get_dataset_summary(self):
+    def get_dataset_summary(self) -> dict:
         patterns = self.movement_pattern_repository.load_patterns()
         summary = self.movement_sample_repository.get_summary()
         last_session = summary["last_session"]
@@ -434,23 +449,23 @@ class AppManager(QWidget):
             "last_session": last_session.timestamp() if last_session is not None else None,
         }
 
-    def get_movement_samples(self):
+    def get_movement_samples(self) -> list[MovementSample]:
         return self.movement_sample_repository.load_samples()
 
-    def get_sample_data_by_id(self, id):
+    def get_sample_data_by_id(self, s_id: str) -> dict | None:
         try:
-            raw = self.recording_repository.load_raw_recording(id)
+            raw = self.recording_repository.load_raw_recording(s_id)
             return raw
         except ValueError:
             return None
 
-    def get_recording_details(self, recording_id):
+    def get_recording_details(self, recording_id: str) -> RecordingDetails:
         raw_data = self.recording_repository.load_raw_recording(recording_id)
         if raw_data is None:
             raise FileNotFoundError(f"Recording {recording_id} does not exist.")
         return RecordingDetails.raw_data_to_class(raw_data)
 
-    def load_image_recording(self, image_recording_id):
+    def load_image_recording(self, image_recording_id: str) -> SkeletonRecording:
         try:
             recording = self.recording_repository.load_skeleton_recording(image_recording_id)
         except (KeyError, TypeError) as error:
@@ -459,7 +474,7 @@ class AppManager(QWidget):
             raise FileNotFoundError(f"Skeleton image recording {image_recording_id} does not exist.")
         return recording
 
-    def create_experiment_runner(self):
+    def create_experiment_runner(self) -> ExperimentRunner:
         return ExperimentRunner(self.recording_repository, self.movement_sample_repository,
                                 self.movement_pattern_repository, FeatureExtractor(self.skeleton_model, True),
                                 str(resolve_data_path("experiments")))

@@ -7,14 +7,17 @@ from application.app_paths import resolve_data_path, to_config_path
 
 
 class DoubleInput(QDoubleSpinBox):
-    def __init__(self, minimum, maximum, step, precision, unit=""):
+    def __init__(self, minimum: float, maximum: float, step: float,
+                 precision: int, unit: str = "") -> None:
         super().__init__()
         self.setRange(minimum, maximum)
         self.setSingleStep(step)
         self.setDecimals(precision)
         self.setSuffix(unit)
+
+
 class ConfigWindow(QWidget):
-    def __init__(self, app_manager):
+    def __init__(self, app_manager: "AppManager") -> None:
         super().__init__()
         self.app_manager = app_manager
         # Source
@@ -96,7 +99,8 @@ class ConfigWindow(QWidget):
             layout.addWidget(box)
         layout.addStretch()
         layout.addLayout(buttons)
-    def save(self):
+
+    def save(self) -> None:
         config = self.read_input_values()
         errors = config.validate_settings()
         if errors:
@@ -108,7 +112,8 @@ class ConfigWindow(QWidget):
             QMessageBox.critical(self, "Cannot save configuration", str(e))
             return
         self.app_manager.show_menu_window()
-    def load_values(self, app_config: AppConfig):
+
+    def load_values(self, app_config: AppConfig) -> None:
         self.allow_inferred.setChecked(app_config.source_config.allow_inferred)
         self.dynamic_tracking.setChecked(app_config.source_config.dynamic_tracking)
         self.fps.setValue(app_config.display_config.fps)
@@ -125,13 +130,15 @@ class ConfigWindow(QWidget):
         self.result_display_seconds.setValue(rec.result_display_seconds)
         self.samples_per_session.setValue(rec.samples_per_session)
         self._update_enabled()
-    def _update_enabled(self):
+
+    def _update_enabled(self) -> None:
         is_enabled = self.movement_activity_detection.isChecked()
-        stillness_related = [self.still_movement_duration_threshold, self.joint_movement_threshold, self.active_joint_ratio_threshold]
+        stillness_related = [self.still_movement_duration_threshold, self.joint_movement_threshold,
+                             self.active_joint_ratio_threshold]
         for field in stillness_related:
             field.setEnabled(is_enabled)
 
-    def choose_directory(self):
+    def choose_directory(self) -> None:
         start_dir = str(resolve_data_path(self.directory.text() or "recordings"))
         path = QFileDialog.getExistingDirectory(self, "Recording directory", start_dir)
         if path:
@@ -161,7 +168,6 @@ class ConfigWindow(QWidget):
                 result_display_seconds=self.result_display_seconds.value(),
                 samples_per_session=self.samples_per_session.value()
             ),
-        joint_selection_map=dict(curr_config.joint_selection_map)
+            joint_selection_map=dict(curr_config.joint_selection_map)
         )
         return new_app_config
-

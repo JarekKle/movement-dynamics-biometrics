@@ -1,15 +1,20 @@
+from PyQt6.QtGui import QShowEvent
 from PyQt6.QtWidgets import QDialog, QDialogButtonBox, QLabel, QVBoxLayout, QSizePolicy
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import Qt, QObject
 
+from domain.recording.skeleton_image_recording import SkeletonImageRecording
+from sources.iskeleton_renderer import ISkeletonRenderer
 from ui.camera_label import CameraLabel
 from ui.skeleton_playbak_player import SkeletonPlaybackPlayer
 
 
 class MovementPatternPreviewDialog(QDialog):
-    def __init__(self, skeleton_renderer, skeleton_image_recording, movement_name, parent=None,
-                 question="Register this recording as a new movement pattern?",
-                 accept_text="Register pattern", reject_text="Discard", title="Movement pattern preview",
-                 description=None):
+    def __init__(self, skeleton_renderer: ISkeletonRenderer, skeleton_image_recording: SkeletonImageRecording,
+                 movement_name: str, parent: QObject | None = None,
+                 question: str = "Register this recording as a new movement pattern?",
+                 accept_text: str = "Register pattern", reject_text: str = "Discard",
+                 title: str = "Movement pattern preview",
+                 description: str | None = None) -> None:
         super().__init__(parent)
         self.setWindowTitle(title)
         self.setMinimumSize(640, 480)
@@ -61,10 +66,10 @@ class MovementPatternPreviewDialog(QDialog):
         layout.addWidget(info_label)
         layout.addWidget(self.button_box)
 
-    def showEvent(self, event):
+    def showEvent(self, event: QShowEvent) -> None:
         super().showEvent(event)
         self.player.play()
 
-    def done(self, result):
+    def done(self, result: int) -> None:
         self.player.stop()
         super().done(result)

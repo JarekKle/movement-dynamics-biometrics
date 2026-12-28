@@ -1,3 +1,5 @@
+from collections.abc import KeysView
+
 from domain.movement.kinect.kinect_angles import KinectAngles
 from domain.movement.kinect.kinect_bones import KinectBones
 from domain.movement.iskeleton_model import ISkeletonModel
@@ -5,7 +7,7 @@ from domain.movement.kinect.kinect_joints import KinectJoints
 
 
 class KinectSkeletonModel(ISkeletonModel):
-    def __init__(self):
+    def __init__(self) -> None:
         self._joint_map = {
             "spine_base": KinectJoints.SPINE_BASE,
             "shoulder_left": KinectJoints.SHOULDER_LEFT,
@@ -87,26 +89,34 @@ class KinectSkeletonModel(ISkeletonModel):
         }
 
         self._joint_names_map = {value: name for name, value in self._joint_map.items()}
-    def generate_joint_selection_map(self):
+
+    def generate_joint_selection_map(self) -> dict[KinectJoints, bool]:
         joints = self.get_joints()
         joint_selection_map = {}
         for joint in joints:
             joint_selection_map[joint] = True
         return joint_selection_map
-    def get_joints(self):
+
+    def get_joints(self) -> list[KinectJoints]:
         return KinectJoints.get_joints()
-    def get_joint_names(self):
+
+    def get_joint_names(self) -> KeysView[str]:
         return self._joint_map.keys()
-    def get_joint_translation_map(self):
+
+    def get_joint_translation_map(self) -> dict[str, KinectJoints]:
         return self._joint_translation_map
-    def get_joint(self, name: str):
+
+    def get_joint(self, name: str) -> KinectJoints | None:
         return self._joint_map.get(name)
 
-    def get_bones(self):
+    def get_bones(self) -> list[tuple[KinectJoints, KinectJoints]]:
         return KinectBones.get_bones()
-    def get_bones_translation_map(self):
+
+    def get_bones_translation_map(self) -> dict[str, list[tuple[KinectJoints, KinectJoints]]]:
         return self._bones_translation_map
-    def get_angles(self):
+
+    def get_angles(self) -> dict[str, tuple[KinectJoints, KinectJoints, KinectJoints]]:
         return KinectAngles.get_angles()
-    def get_segment_joints_map(self):
+
+    def get_segment_joints_map(self) -> dict[str, list[KinectJoints]]:
         return self._segment_joints_map

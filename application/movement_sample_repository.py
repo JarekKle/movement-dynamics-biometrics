@@ -1,34 +1,37 @@
 import json
 import logging
 import os
-from dataclasses import fields, asdict
+from dataclasses import asdict
 from datetime import datetime
 
 from domain.recording.movement_sample import MovementSample
+from domain.recording.skeleton_image_recording import SkeletonImageRecording
+from domain.recording.skeleton_recording import SkeletonRecording
+
 logger = logging.getLogger("movement_biometrics")
 
 
 class MovementSampleRepository:
-    def __init__(self, directory):
+    def __init__(self, directory: str) -> None:
         self.directory = directory
         self.index_file_name = "movement_samples.json"
-    def set_directory(self, directory):
+
+    def set_directory(self, directory: str) -> None:
         self.directory = directory
 
-    def get_index_path(self):
+    def get_index_path(self) -> str:
         return os.path.join(self.directory, self.index_file_name)
 
-    def is_index_exist(self):
+    def is_index_exist(self) -> bool:
         return os.path.exists(self.get_index_path())
 
-    def load_samples(self):
+    def load_samples(self) -> list[MovementSample]:
         path = self.get_index_path()
         if not os.path.exists(path):
             return []
         try:
             with open(path, "r", encoding="utf-8") as file:
                 raw_data = json.load(file)
-                known_fields = {field.name for field in fields(MovementSample)}
                 samples = []
                 for raw_sample in raw_data.get("samples", []):
                     sample = MovementSample(
@@ -47,7 +50,7 @@ class MovementSampleRepository:
         except (OSError, TypeError, AttributeError, json.JSONDecodeError, KeyError) as error:
             raise ValueError(f"Movement sample index cannot be read: {error}")
 
-    def add_samples(self, new_samples):
+    def add_samples(self, new_samples: list[MovementSample]) -> None:
         samples = self.load_samples()
         known_ids = set()
         for sample in samples:
@@ -58,7 +61,7 @@ class MovementSampleRepository:
                 known_ids.add(sample.recording_id)
         self.save_samples(samples)
 
-    def save_samples(self, samples):
+    def save_samples(self, samples: list[MovementSample]) -> None:
         os.makedirs(self.directory, exist_ok=True)
         path = self.get_index_path()
         tmp_path = path + ".tmp"
@@ -67,7 +70,7 @@ class MovementSampleRepository:
                       file, indent=2, ensure_ascii=False)
         os.replace(tmp_path, path)
 
-    def get_summary(self):
+    def get_summary(self) -> dict:
         samples = self.load_samples()
         last_session = None
         for sample in samples:
@@ -86,7 +89,8 @@ class MovementSampleRepository:
         }
 
     @staticmethod
-    def get_sample_from_recording(recording, skeleton_image_recording, recorded_time=None):
+    def get_sample_from_recording(recording: SkeletonRecording, skeleton_image_recording: SkeletonImageRecording,
+                                  recorded_time: str | None = None) -> MovementSample:
         metadata = recording.metadata or {}
         return MovementSample(
             recording_id=recording.recording_id,
@@ -99,7 +103,8 @@ class MovementSampleRepository:
             frame_count=len(recording.frames),
             recorded_at=recorded_time or datetime.now().isoformat(timespec="seconds"),
         )
-    def remake_sample_file_from_recordings(self, recording_directories):
+
+    def remake_sample_file_from_recordings(self, recording_directories: list[str]) -> int:
         samples = []
         for directory in recording_directories:
             if not os.path.isdir(directory):

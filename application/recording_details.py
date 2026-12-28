@@ -1,6 +1,7 @@
 from dataclasses import dataclass, field
 
 
+
 @dataclass
 class RecordingDetails:
     recording_id: str
@@ -21,14 +22,15 @@ class RecordingDetails:
     not_tracked_ratio: float | None = None
 
     @staticmethod
-    def get_state_ratio(state, state_counter):
+    def get_state_ratio(state: int, state_counter: dict[int, int]) -> float | None:
         all_states = sum(state_counter.values())
         if all_states:
             return state_counter[state] / all_states
         else:
             return None
+
     @staticmethod
-    def raw_data_to_class(raw_data):
+    def raw_data_to_class(raw_data: dict) -> "RecordingDetails":
         metadata = raw_data.get("metadata") or {}
         frames = raw_data.get("frames") or []
         timestamps = []
@@ -60,19 +62,19 @@ class RecordingDetails:
 
         return RecordingDetails(
             recording_id=raw_data.get("recording_id", ""),
-        sample_rate = raw_data.get("sample_rate", 0.0),
-        frame_count = len(frames),
-        recording_duration = duration,
-        action = metadata.get("action", ""),
-        movement_name = metadata.get("movement_name", ""),
-        username = metadata.get("username") or "",
-        joints = list(metadata.get("joints", [])),
-        session_id = metadata.get("session_id", ""),
-        sample_index = metadata.get("sample_index", 0),
-        sample_count = metadata.get("sample_count", 0),
-        pattern_recording_file = metadata.get("pattern_recording_file", ""),
-        actual_sample_rate = actual_sample_rate,
-        tracked_ratio = RecordingDetails.get_state_ratio(2, state_counter),
-        inferred_ratio = RecordingDetails.get_state_ratio(1, state_counter),
-        not_tracked_ratio = RecordingDetails.get_state_ratio(0, state_counter),
+            sample_rate=raw_data.get("sample_rate", 0.0),
+            frame_count=len(frames),
+            recording_duration=duration,
+            action=metadata.get("action", ""),
+            movement_name=metadata.get("movement_name", ""),
+            username=metadata.get("username") or "",
+            joints=list(metadata.get("joints", [])),
+            session_id=metadata.get("session_id", ""),
+            sample_index=metadata.get("sample_index", 0),
+            sample_count=metadata.get("sample_count", 0),
+            pattern_recording_file=metadata.get("pattern_recording_file", ""),
+            actual_sample_rate=actual_sample_rate,
+            tracked_ratio=RecordingDetails.get_state_ratio(2, state_counter),
+            inferred_ratio=RecordingDetails.get_state_ratio(1, state_counter),
+            not_tracked_ratio=RecordingDetails.get_state_ratio(0, state_counter),
         )

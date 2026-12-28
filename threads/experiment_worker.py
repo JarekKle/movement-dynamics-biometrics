@@ -4,7 +4,7 @@ import threading
 
 from PyQt6.QtCore import QObject, pyqtSignal
 
-from biometric.experiment_runner import ExperimentStopped
+from biometric.experiment_runner import ExperimentStopped, ExperimentRunner, Experiment
 
 logger = logging.getLogger("movement_biometrics")
 
@@ -17,16 +17,16 @@ class ExperimentWorker(QObject):
     experiment_stopped = pyqtSignal(int)
     queue_empty = pyqtSignal()
 
-    def __init__(self, experiment_runner):
+    def __init__(self, experiment_runner: ExperimentRunner) -> None:
         super().__init__()
         self.experiment_runner = experiment_runner
         self.experiment_queue = queue.Queue()
         self.stop_event = threading.Event()
 
-    def enqueue(self, experiment_id, experiment):
+    def enqueue(self, experiment_id: int, experiment: Experiment) -> None:
         self.experiment_queue.put((experiment_id, experiment))
 
-    def clear_queue(self):
+    def clear_queue(self) -> list[int]:
         removed_ids = []
         while True:
             try:
@@ -39,18 +39,18 @@ class ExperimentWorker(QObject):
             removed_ids.append(item[0])
         return removed_ids
 
-    def stop_current(self):
+    def stop_current(self) -> None:
         self.stop_event.set()
 
-    def shutdown(self):
+    def shutdown(self) -> None:
         self.clear_queue()
         self.stop_event.set()
         self.experiment_queue.put(None)
 
-    def is_stop_requested(self):
+    def is_stop_requested(self) -> bool:
         return self.stop_event.is_set()
 
-    def run(self):
+    def run(self) -> None:
         while True:
             item = self.experiment_queue.get()
             if item is None:

@@ -1,11 +1,13 @@
 import random
 
+from domain.movement.iskeleton_model import ISkeletonModel
+
 
 class MockFramesGenerator:
-    def __init__(self, model):
+    def __init__(self, model: ISkeletonModel) -> None:
         self._model = model
 
-    def generate_mock_frames(self, number_of_frames=10):
+    def generate_mock_frames(self, number_of_frames: int = 10) -> dict[int, dict[str, dict[str, float]]]:
         frames = {}
         positions = {}
         for name in self._model.get_joint_names():

@@ -1,29 +1,30 @@
-import cv2
 import numpy as np
 from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QImage, QPixmap
+from PyQt6.QtGui import QImage, QPixmap, QResizeEvent
 from PyQt6.QtWidgets import QLabel
 
 
 class CameraLabel(QLabel):
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__()
         self._last_image = None
 
-    def refresh_frame(self, frame):
+    def refresh_frame(self, frame: np.ndarray) -> None:
         self.update_frame(frame)
 
-    def set_frame(self, frame: np.ndarray):
+    def set_frame(self, frame: np.ndarray) -> None:
         self.update_frame(frame)
-    def update_frame(self, original: np.ndarray):
+
+    def update_frame(self, original: np.ndarray) -> None:
         self._last_image = original
         self._set_label_image(original)
-    def resizeEvent(self, event):
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event)
         if self._last_image is not None:
             self._set_label_image(self._last_image)
 
-    def get_target_size(self):
+    def get_target_size(self) -> tuple[int, int]:
         ratio = self.devicePixelRatioF()
         width = max(16, int(self.width() * ratio))
         height = max(9, int(self.height() * ratio))
@@ -33,7 +34,8 @@ class CameraLabel(QLabel):
         else:
             height = width * aspect_h // aspect_w
         return min(width, 1920), min(height, 1080)
-    def _set_label_image(self, image: np.ndarray):
+
+    def _set_label_image(self, image: np.ndarray) -> None:
         image = np.ascontiguousarray(image)
         h, w = image.shape[:2]
         if image.ndim == 3 and image.shape[2] == 4:
@@ -46,6 +48,6 @@ class CameraLabel(QLabel):
         target_w, target_h = int(self.width() * ratio), int(self.height() * ratio)
         if w != target_w or h != target_h:
             pixmap = pixmap.scaled(target_w, target_h, Qt.AspectRatioMode.KeepAspectRatio,
-                                          Qt.TransformationMode.FastTransformation)
+                                   Qt.TransformationMode.FastTransformation)
         pixmap.setDevicePixelRatio(ratio)
         self.setPixmap(pixmap)

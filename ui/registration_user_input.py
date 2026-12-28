@@ -1,12 +1,11 @@
-
-from PyQt6.QtWidgets import (QDialog,QPushButton,QVBoxLayout,QInputDialog,QMessageBox)
+from PyQt6.QtWidgets import (QDialog, QPushButton, QVBoxLayout, QInputDialog, QMessageBox)
 
 from domain.recording.recording_action import RecordingAction
 from ui.sample_registration_form import SampleRegistrationForm
 
 
 class RegistrationUserInput(QDialog):
-    def __init__(self, parent, action=None):
+    def __init__(self, parent: "RegistrationWindow", action: RecordingAction | None = None) -> None:
         super().__init__(parent)
         self.requested_action = action
         self.parent = parent
@@ -28,7 +27,7 @@ class RegistrationUserInput(QDialog):
         layout.addWidget(self.btn_register)
         layout.addWidget(self.btn_recreate)
 
-    def run(self, action=None):
+    def run(self, action: RecordingAction | None = None) -> bool:
         action = action if action is not None else self.requested_action
         if action == RecordingAction.REGISTER:
             self.ask_for_movement_name()
@@ -37,9 +36,10 @@ class RegistrationUserInput(QDialog):
             self.ask_for_username()
             return self.action == RecordingAction.RECREATE
         return bool(self.exec())
-    
-    def ask_for_movement_name(self):
-        name, ok = QInputDialog.getText(self,"Enter movement name","Movement name (ex. left hand wave, running in place):")
+
+    def ask_for_movement_name(self) -> None:
+        name, ok = QInputDialog.getText(self, "Enter movement name",
+                                        "Movement name (ex. left hand wave, running in place):")
         if not ok:
             return
         name = name.strip()
@@ -57,10 +57,11 @@ class RegistrationUserInput(QDialog):
         self.action = RecordingAction.REGISTER
         self.accept()
         self.ask_for_enabled_joints()
-    def ask_for_enabled_joints(self):
+
+    def ask_for_enabled_joints(self) -> None:
         self.parent.select_joints()
 
-    def ask_for_username(self):
+    def ask_for_username(self) -> None:
         app_manager = self.parent.app_manager
         try:
             patterns = app_manager.get_movement_patterns()

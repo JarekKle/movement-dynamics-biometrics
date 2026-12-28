@@ -10,33 +10,33 @@ from domain.recording.skeleton_recording import SkeletonRecording
 
 
 class JsonRecordingRepository:
-    def __init__(self, directory: str):
+    def __init__(self, directory: str) -> None:
         self.directory = directory
         self.movement_recordings_dir = "movement_recordings"
         self.skeleton_image_recordings_dir = "skeleton_image_recordings"
         self.image_recording_suffix = "image"
 
-    def set_directory(self, directory):
+    def set_directory(self, directory: str) -> None:
         os.makedirs(directory, exist_ok=True)
         self.directory = directory
 
-    def get_movement_recordings_directory(self):
+    def get_movement_recordings_directory(self) -> str:
         return os.path.join(self.directory, self.movement_recordings_dir)
 
-    def get_skeleton_image_recordings_directory(self):
+    def get_skeleton_image_recordings_directory(self) -> str:
         return os.path.join(self.directory, self.skeleton_image_recordings_dir)
 
-    def get_directory_for_recording(self, recording):
+    def get_directory_for_recording(self, recording: SkeletonRecording | SkeletonImageRecording) -> str:
         if isinstance(recording, SkeletonImageRecording):
             return self.get_skeleton_image_recordings_directory()
         return self.get_movement_recordings_directory()
 
-    def get_directory_for_id(self, recording_id):
+    def get_directory_for_id(self, recording_id: str) -> str:
         if str(recording_id).endswith(self.image_recording_suffix):
             return self.get_skeleton_image_recordings_directory()
         return self.get_movement_recordings_directory()
 
-    def save(self, recording):
+    def save(self, recording: SkeletonRecording | SkeletonImageRecording) -> None:
         directory = self.get_directory_for_recording(recording)
         os.makedirs(directory, exist_ok=True)
         path = os.path.join(directory, f"{recording.recording_id}.json")
@@ -49,7 +49,7 @@ class JsonRecordingRepository:
             )
         os.replace(tmp_path, path)
 
-    def load_skeleton_recording(self, recording_id):
+    def load_skeleton_recording(self, recording_id: str) -> SkeletonRecording | None:
         raw_data = self.load_raw_recording(recording_id)
         if raw_data is None:
             return None
@@ -58,13 +58,13 @@ class JsonRecordingRepository:
         except (KeyError, TypeError, AttributeError) as error:
             raise ValueError(f"Recording {recording_id} couldn't be deserialized. Error: {error}") from error
 
-    def _deserialize_recording(self, raw_data):
+    def _deserialize_recording(self, raw_data: dict) -> SkeletonRecording:
         frames = raw_data.get("frames") or []
         if frames and isinstance(frames[0], dict):
             return self._deserialize_movement_recording(raw_data)
         return self._deserialize_image_recording(raw_data)
 
-    def _deserialize_image_recording(self, raw_data):
+    def _deserialize_image_recording(self, raw_data: dict) -> SkeletonRecording:
         skeleton_recording = SkeletonRecording(
             recording_id=raw_data["recording_id"],
             sample_rate=raw_data["sample_rate"],
@@ -76,7 +76,8 @@ class JsonRecordingRepository:
             skeleton_recording.frames.append(skeleton_frame)
         return skeleton_recording
 
-    def _deserialize_movement_recording(self, raw_data):
+    @staticmethod
+    def _deserialize_movement_recording(raw_data: dict) -> SkeletonRecording:
         frames = []
         for raw_frame in raw_data["frames"]:
             joints = {}
@@ -91,7 +92,8 @@ class JsonRecordingRepository:
                                  frames=frames,
                                  metadata=raw_data.get("metadata", {}))
 
-    def _deserialize_frame(self, frame, frame_number, sample_rate):
+    @staticmethod
+    def _deserialize_frame(frame: list[dict], frame_number: int, sample_rate: float) -> SkeletonFrame:
         skeleton_frame = SkeletonFrame(
             frame_number=frame_number,
             timestamp=frame_number / sample_rate,
@@ -104,14 +106,14 @@ class JsonRecordingRepository:
         )
         return skeleton_frame
 
-    def get_recording_path(self, recording_id):
+    def get_recording_path(self, recording_id: str) -> str | None:
         path = os.path.join(self.get_directory_for_id(recording_id), f"{recording_id}.json")
         if os.path.exists(path):
             return path
         return None
 
     @staticmethod
-    def _is_recording_file(path):
+    def _is_recording_file(path: str) -> bool:
         try:
             with open(path, "r", encoding="utf-8") as file:
                 raw_data = json.load(file)
@@ -121,9 +123,9 @@ class JsonRecordingRepository:
             return True
         return False
 
-    def load_raw_recording(self, recording_id):
+    def load_raw_recording(self, recording_id: str) -> dict | None:
         path = self.get_recording_path(recording_id)
-        if not os.path.exists(path):
+        if path is None:
             return None
         with open(path, "r", encoding="utf-8") as file:
             return json.load(file)

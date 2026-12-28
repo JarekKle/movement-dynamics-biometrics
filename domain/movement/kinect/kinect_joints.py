@@ -1,8 +1,10 @@
 from enum import IntEnum
 from pykinect2 import PyKinectV2
 
+from domain.movement.skeleton_joints import SkeletonJoints
 
-class KinectJoints(IntEnum):
+
+class KinectJoints(SkeletonJoints):
     SPINE_BASE = PyKinectV2.JointType_SpineBase
     SPINE_MID = PyKinectV2.JointType_SpineMid
     NECK = PyKinectV2.JointType_Neck
@@ -34,5 +36,5 @@ class KinectJoints(IntEnum):
     FOOT_RIGHT = PyKinectV2.JointType_FootRight
 
     @staticmethod
-    def get_joints():
+    def get_joints() -> list:
         return [e for e in KinectJoints]

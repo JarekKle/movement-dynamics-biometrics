@@ -1,8 +1,7 @@
-
 from domain.movement.kinect.kinect_joints import KinectJoints
 
-class KinectBones:
 
+class KinectBones:
     SPINE = [
         (KinectJoints.HEAD, KinectJoints.NECK),
         (KinectJoints.NECK, KinectJoints.SPINE_SHOULDER),
@@ -49,8 +48,8 @@ class KinectBones:
         (KinectJoints.KNEE_RIGHT, KinectJoints.ANKLE_RIGHT),
         (KinectJoints.ANKLE_RIGHT, KinectJoints.FOOT_RIGHT),
     ]
-    ALL = SPINE + LEFT_ARM + LEFT_HAND + RIGHT_ARM + RIGHT_HAND + LEFT_LEG + LEFT_FOOT +  RIGHT_LEG + RIGHT_FOOT
+    ALL = SPINE + LEFT_ARM + LEFT_HAND + RIGHT_ARM + RIGHT_HAND + LEFT_LEG + LEFT_FOOT + RIGHT_LEG + RIGHT_FOOT
 
     @staticmethod
-    def get_bones():
+    def get_bones() -> list[tuple[KinectJoints, KinectJoints]]:
         return KinectBones.ALL

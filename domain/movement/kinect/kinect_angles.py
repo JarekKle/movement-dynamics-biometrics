@@ -1,4 +1,3 @@
-
 from domain.movement.kinect.kinect_joints import KinectJoints
 
 
@@ -7,21 +6,17 @@ class KinectAngles:
                       KinectJoints.ELBOW_LEFT,
                       KinectJoints.WRIST_LEFT)
 
-
     RIGHT_ARM_ELBOW = (KinectJoints.SHOULDER_RIGHT,
                        KinectJoints.ELBOW_RIGHT,
                        KinectJoints.WRIST_RIGHT)
-
 
     LEFT_ARM_SHOULDER = (KinectJoints.NECK,
                          KinectJoints.SHOULDER_LEFT,
                          KinectJoints.ELBOW_LEFT)
 
-
     RIGHT_ARM_SHOULDER = (KinectJoints.NECK,
                           KinectJoints.SHOULDER_RIGHT,
                           KinectJoints.ELBOW_RIGHT)
-
 
     LEFT_LEG_KNEE = (KinectJoints.HIP_LEFT,
                      KinectJoints.KNEE_LEFT,
@@ -35,9 +30,9 @@ class KinectAngles:
                     KinectJoints.HIP_LEFT,
                     KinectJoints.KNEE_LEFT)
 
-    RIGHT_LEG_HIP =  (KinectJoints.SPINE_BASE,
-                      KinectJoints.HIP_RIGHT,
-                      KinectJoints.KNEE_RIGHT)
+    RIGHT_LEG_HIP = (KinectJoints.SPINE_BASE,
+                     KinectJoints.HIP_RIGHT,
+                     KinectJoints.KNEE_RIGHT)
     SPINE_LEFT = (KinectJoints.SHOULDER_LEFT,
                   KinectJoints.SPINE_SHOULDER,
                   KinectJoints.SPINE_MID)
@@ -49,9 +44,8 @@ class KinectAngles:
                      KinectJoints.SPINE_SHOULDER,
                      KinectJoints.SPINE_MID)
 
-
     @staticmethod
-    def get_angles():
+    def get_angles() -> dict[str, tuple[KinectJoints, KinectJoints, KinectJoints]]:
         return {
             "LEFT_ARM_ELBOW": KinectAngles.LEFT_ARM_ELBOW,
             "RIGHT_ARM_ELBOW": KinectAngles.RIGHT_ARM_ELBOW,

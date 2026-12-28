@@ -1,69 +1,59 @@
 import math
+from enum import Enum
 
 import numpy as np
 
-from application.json_recording_repository import JsonRecordingRepository
-from biometric.classification_config import Feature
+from biometric.classification_config import Feature, ClassificationConfig
 from biometric.feature_sequence import FeatureSequence
 from biometric.joint_sequence import JointSequence
 from domain.movement.iskeleton_model import ISkeletonModel
 from domain.movement.kinect.kinect_skeleton_model import KinectSkeletonModel
+from domain.recording.skeleton_frame import SkeletonFrame
+from domain.recording.skeleton_recording import SkeletonRecording
 
 
 class FeatureExtractor:
-    def __init__(self, skeleton_model: ISkeletonModel, allow_inferred):
+    def __init__(self, skeleton_model: ISkeletonModel, allow_inferred: bool) -> None:
         self.model = skeleton_model
         self._joint_cords = {}
         self._joint_cords_normalized = {}
         self._angles = {}
         self._allow_inferred = allow_inferred
 
-    def configure(self, allow_inferred):
+    def configure(self, allow_inferred: bool) -> None:
         self._allow_inferred = allow_inferred
-    def get_joint_cords_normalized(self):
+
+    def get_joint_cords_normalized(self) -> dict:
         return self._joint_cords_normalized
-    def update_joints(self, joints):
+
+    def update_joints(self, joints: dict) -> None:
         self._joint_cords = joints
 
-    # def normalize_joints_by_shoulder_distance(self):
-    #     if self._joint_cords is None:
-    #         return None
-    #     spine_base = self._joint_cords[self.model.get_joint("spine_base")]
-    #     spine_base = np.array([spine_base.x, spine_base.y])
-    #     shoulder_left = self._joint_cords[self.model.get_joint("shoulder_left")]
-    #     shoulder_left = np.array([shoulder_left.x, shoulder_left.y])
-    #     shoulder_right = self._joint_cords[self.model.get_joint("shoulder_right")]
-    #     shoulder_right = np.array([shoulder_right.x, shoulder_right.y])
-    #     if spine_base is None or shoulder_left is None or shoulder_right is None:
-    #         return None
-    #
-    #     width = np.linalg.norm(shoulder_right - shoulder_left)
-    #     if width == 0:
-    #         return
-    #     normalized = {}
-    #
-    #     for j, joint in enumerate(self._joint_cords):
-    #         pos = np.array([joint.x, joint.y])
-    #         normalized[j] = (pos - spine_base) / width
-    #
-    #     return normalized
-    def is_joint_tracked(self, joint):
+    @staticmethod
+    def is_joint_tracked(joint: list) -> bool:
         return joint[1] == 2
-    def is_joint_inferred(self, joint):
+
+    @staticmethod
+    def is_joint_inferred(joint: list) -> bool:
         return joint[1] == 1
-    def is_joint_not_tracked(self, joint):
+
+    @staticmethod
+    def is_joint_not_tracked(joint: list) -> bool:
         return joint[1] == 0
-    def is_joint_allowed(self, joint):
+
+    def is_joint_allowed(self, joint: list) -> bool:
         if self._allow_inferred:
             return self.is_joint_inferred(joint) or self.is_joint_tracked(joint)
         else:
             return self.is_joint_tracked(joint)
-    def normalize_joints_by_shoulder_distance(self):
+
+    def normalize_joints_by_shoulder_distance(self) -> None:
         if self._joint_cords is None:
             return None
         if len(self._joint_cords) == 0:
             return None
-        spine_base = self.joint_xyz(self._joint_cords[self.model.get_joint("spine_base")]) # joint has structure [[x, y, z], tracked_state]
+        spine_base = self.joint_xyz(
+            self._joint_cords[self.model.get_joint("spine_base")])  # joint has structure [[x, y, z], tracked_state]
         shoulder_left = self.joint_xyz(self._joint_cords[self.model.get_joint("shoulder_left")])
         shoulder_right = self.joint_xyz(self._joint_cords[self.model.get_joint("shoulder_right")])
         if spine_base is None or shoulder_left is None or shoulder_right is None:
@@ -76,13 +66,13 @@ class FeatureExtractor:
 
         for j, pos in self._joint_cords.items():
             if self.is_joint_allowed(pos):
-
                 joint_pos = self.joint_xyz(pos)
                 normalized[j] = (joint_pos - spine_base) / width
 
         self._joint_cords_normalized = normalized
 
-    def angle_3d(self, a: [float,float,float], b: [float,float,float], c: [float,float,float]) -> float:
+    @staticmethod
+    def angle_3d(a: [float, float, float], b: [float, float, float], c: [float, float, float]) -> float:
         ba = np.array(a) - np.array(b)
         bc = np.array(c) - np.array(b)
 
@@ -96,7 +86,8 @@ class FeatureExtractor:
         angle = math.degrees(math.acos(cos_angle))
         return angle
 
-    def joint_in_range(self, joint, x, y, z, x_range, y_range, z_range):
+    def joint_in_range(self, joint: Enum, x: float, y: float, z: float,
+                       x_range: float, y_range: float, z_range: float) -> bool | np.bool_:
 
         self.normalize_joints_by_shoulder_distance()
 
@@ -112,15 +103,16 @@ class FeatureExtractor:
 
         return np.all(diff <= margin)
 
-    def joint_xyz(self, joint):
-        joint_coords = joint[0] # joint has structure [[x, y, z], tracking_state]
+    @staticmethod
+    def joint_xyz(joint: list) -> np.ndarray:
+        joint_coords = joint[0]  # joint has structure [[x, y, z], tracking_state]
         return np.array([
             joint_coords[0],
             joint_coords[1],
             joint_coords[2]
         ])
 
-    def calculate_angles(self):
+    def calculate_angles(self) -> None:
         if not self._joint_cords:
             return None
         if len(self._joint_cords) == 0:
@@ -140,11 +132,13 @@ class FeatureExtractor:
                 ang = "Untracked"
             angles[angle] = ang
         self._angles = angles
-    def get_angles(self):
+
+    def get_angles(self) -> dict:
         return self._angles
 
     @staticmethod
-    def frames_to_joint_sequence(frames, joint_names):
+    def frames_to_joint_sequence(frames: list[SkeletonFrame],
+                                 joint_names: list[str]) -> JointSequence:
         for name in joint_names:
             if not isinstance(name, str):
                 raise TypeError(f"Joint names must be strings, got {name}.")
@@ -160,7 +154,7 @@ class FeatureExtractor:
             for j, name in enumerate(joint_names):
                 joint = frame.joints.get(str(name))
                 if joint is None:
-                    positions[i, 3*j:3*j+3] = np.nan
+                    positions[i, 3 * j:3 * j + 3] = np.nan
                     missing.add(name)
                     continue
                 positions[i, 3 * j] = joint.x
@@ -177,7 +171,8 @@ class FeatureExtractor:
         )
 
     @staticmethod
-    def trim(joint_sequence, start_seconds, end_seconds):
+    def trim(joint_sequence: JointSequence, start_seconds: float,
+             end_seconds: float) -> JointSequence:
         if start_seconds == 0.0 and end_seconds == 0.0:
             return JointSequence(
                 joint_names=joint_sequence.joint_names,
@@ -211,11 +206,11 @@ class FeatureExtractor:
         )
 
     @staticmethod
-    def resample(joint_sequence, sample_rate):
+    def resample(joint_sequence: JointSequence, sample_rate: float) -> JointSequence:
         timestamps = joint_sequence.timestamps
         positions = joint_sequence.positions
         states = joint_sequence.states
-        if len(timestamps)<2:
+        if len(timestamps) < 2:
             raise ValueError("Recording has fewer than 2 frames.")
         new_timestamps = np.arange(timestamps[0], timestamps[-1] + 1e-9, 1.0 / sample_rate)
         new_positions = np.empty((len(new_timestamps), positions.shape[1]))
@@ -234,7 +229,7 @@ class FeatureExtractor:
         )
 
     @staticmethod
-    def smooth(joint_sequence, window_size):
+    def smooth(joint_sequence: JointSequence, window_size: int) -> JointSequence:
         if window_size <= 1:
             return JointSequence(
                 joint_names=joint_sequence.joint_names,
@@ -259,7 +254,8 @@ class FeatureExtractor:
             states=joint_sequence.states
         )
 
-    def normalize_positions(self, joint_sequence, first_frame_comparison=True):
+    def normalize_positions(self, joint_sequence: JointSequence,
+                            first_frame_comparison: bool = True) -> JointSequence:
         joint_names = joint_sequence.joint_names
         spine_base = self.model.get_joint("spine_base").name
         shoulder_left = self.model.get_joint("shoulder_left").name
@@ -278,7 +274,7 @@ class FeatureExtractor:
         else:
             base = spine_base_position[:, np.newaxis, :]
         shoulder_distance = (positions[:, joint_names.index(shoulder_right)]
-                            - positions[:, joint_names.index(shoulder_left)])
+                             - positions[:, joint_names.index(shoulder_left)])
         shoulder_width = np.median(np.linalg.norm(shoulder_distance, axis=1))
         if shoulder_width < 0.05:
             raise ValueError("Shoulder width is close to zero.")
@@ -291,13 +287,14 @@ class FeatureExtractor:
         )
 
     @staticmethod
-    def joint_weights(states, inferred_weight):
+    def joint_weights(states: np.ndarray, inferred_weight: float) -> np.ndarray:
         weights = np.zeros(states.shape)
         weights[states == 2] = 1.0
         weights[states == 1] = inferred_weight
         return weights
 
-    def positions_as_features(self, joint_sequence, inferred_weight):
+    def positions_as_features(self, joint_sequence: JointSequence,
+                              inferred_weight: float) -> FeatureSequence:
         feature_names = []
         for name in joint_sequence.joint_names:
             feature_names.append(f"{name}.x")
@@ -313,7 +310,9 @@ class FeatureExtractor:
             values=joint_sequence.positions.copy(),
             weights=coordinate_weights
         )
-    def compute_angles(self, joint_sequence, inferred_weight):
+
+    def compute_angles(self, joint_sequence: JointSequence,
+                       inferred_weight: float) -> FeatureSequence:
         joint_names = joint_sequence.joint_names
         frame_count = len(joint_sequence.timestamps)
         positions = joint_sequence.positions.reshape(frame_count, len(joint_names), 3)
@@ -351,8 +350,9 @@ class FeatureExtractor:
             values=np.column_stack(angle_columns),
             weights=np.column_stack(weight_columns)
         )
+
     @staticmethod
-    def compute_velocities(feature_sequence):
+    def compute_velocities(feature_sequence: FeatureSequence) -> FeatureSequence:
         velocities = np.gradient(feature_sequence.values, feature_sequence.timestamps, axis=0)
         names = []
         for name in feature_sequence.feature_names:
@@ -363,8 +363,10 @@ class FeatureExtractor:
             values=velocities,
             weights=feature_sequence.weights.copy()
         )
+
     @staticmethod
-    def combine_features(first, second):
+    def combine_features(first: FeatureSequence, second: FeatureSequence) \
+            -> FeatureSequence:
         return FeatureSequence(
             feature_names=first.feature_names + second.feature_names,
             timestamps=first.timestamps,
@@ -373,7 +375,8 @@ class FeatureExtractor:
         )
 
     @staticmethod
-    def select_joints(joint_sequence, joint_names):
+    def select_joints(joint_sequence: JointSequence, joint_names: list[str]) \
+            -> JointSequence:
         joint_columns = []
         state_columns = []
         for name in joint_names:
@@ -387,14 +390,16 @@ class FeatureExtractor:
             states=joint_sequence.states[:, state_columns]
         )
 
-    def build_features(self, recording, joint_names, config):
+    def build_features(self, recording: SkeletonRecording,
+                       joint_names: list[str], config: ClassificationConfig) \
+            -> FeatureSequence:
         requires_normalization = [Feature.NORMALIZED_POSITIONS, Feature.POSITION_VELOCITIES]
         requires_velocities = [Feature.ANGLE_VELOCITIES, Feature.POSITION_VELOCITIES]
         requires_combining = [Feature.ANGLES_AND_VELOCITIES]
         new_joint_names = list(joint_names)
         if config.features in requires_normalization:
             for name in [self.model.get_joint("spine_base").name, self.model.get_joint("shoulder_left").name,
-                self.model.get_joint("shoulder_right").name]:
+                         self.model.get_joint("shoulder_right").name]:
                 if name not in joint_names:
                     new_joint_names.append(name)
         joint_sequence = self.frames_to_joint_sequence(recording.frames, new_joint_names)
@@ -414,7 +419,10 @@ class FeatureExtractor:
             feature_sequence = self.combine_features(feature_sequence, self.compute_velocities(feature_sequence))
         return feature_sequence
 
+
 if __name__ == '__main__':
+    from application.json_recording_repository import JsonRecordingRepository
+
     repo = JsonRecordingRepository("..\\recordings")
     model = KinectSkeletonModel()
     fe = FeatureExtractor(model, True)

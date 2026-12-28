@@ -9,7 +9,7 @@ APP_NAME = "MovementBiometrics"
 DIST = ROOT / "dist" / APP_NAME
 
 
-def main():
+def main() -> None:
     args = set(sys.argv[1:])
     subprocess.run([sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", f"{APP_NAME}.spec"],
                    cwd=ROOT, check=True)

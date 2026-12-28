@@ -1,24 +1,24 @@
-import json
 import os
 
 from PyQt6.QtCore import Qt, QUrl
-from PyQt6.QtGui import QStandardItemModel, QDesktopServices
-from PyQt6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QListWidget, QPushButton, QSizePolicy, QTextEdit, QLabel, \
-    QComboBox, QLineEdit, QTableView, QAbstractItemView, QHeaderView, QGroupBox, QFormLayout, QTableWidget, \
+from PyQt6.QtGui import QDesktopServices, QShowEvent, QHideEvent
+from PyQt6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QSizePolicy, QLabel, \
+    QComboBox, QLineEdit, QAbstractItemView, QHeaderView, QGroupBox, QFormLayout, QTableWidget, \
     QTableWidgetItem
 
+from application.recording_details import RecordingDetails
 from ui.camera_label import CameraLabel
 from ui.skeleton_playbak_player import SkeletonPlaybackPlayer
 
 
 class DataBrowseWindow(QWidget):
-    def __init__(self, app_manager):
+    def __init__(self, app_manager: "AppManager") -> None:
         super().__init__()
         self.app_manager = app_manager
         self.selected_recording_id = None
         self.columns = ["Movement", "User", "Session", "Sample", "Frames", "Recorded at"]
         self.detail_names = ["Movement", "User", "Type", "Session", "Sample", "Recorded joints", "Frames",
-                     "Duration", "Sample rate", "Tracking quality", "Recording id"]
+                             "Duration", "Sample rate", "Tracking quality", "Recording id"]
         layout = QVBoxLayout()
         layout.setContentsMargins(40, 30, 40, 30)
         layout.setSpacing(20)
@@ -104,17 +104,15 @@ class DataBrowseWindow(QWidget):
 
         self.show_details(None)
 
-
-    def showEvent(self, event):
+    def showEvent(self, event: QShowEvent) -> None:
         super().showEvent(event)
         self.refresh_data()
 
-    def hideEvent(self, event):
+    def hideEvent(self, event: QHideEvent) -> None:
         self.player.stop()
         super().hideEvent(event)
 
-
-    def refresh_data(self):
+    def refresh_data(self) -> None:
         self.show_details(None)
         error_message = None
         try:
@@ -125,7 +123,7 @@ class DataBrowseWindow(QWidget):
 
         self.sample_table.setSortingEnabled(False)
         self.sample_table.setRowCount(0)
-        if len(rows)>0:
+        if len(rows) > 0:
             for values, recording_id, image_recording_id in rows:
                 self.add_row(values, recording_id, image_recording_id)
         self.sample_table.setSortingEnabled(True)
@@ -136,14 +134,14 @@ class DataBrowseWindow(QWidget):
         if error_message:
             self.count_label.setText(error_message)
 
-    def on_selection_changed(self):
+    def on_selection_changed(self) -> None:
         selected = self.sample_table.selectedItems()
         if not selected:
             self.show_details(None)
             return
         item = self.sample_table.item(selected[0].row(), 0)
         recording_id = item.data(Qt.ItemDataRole.UserRole)
-        image_recording_id = item.data(Qt.ItemDataRole.UserRole + 1,)
+        image_recording_id = item.data(Qt.ItemDataRole.UserRole + 1, )
         try:
             details = self.app_manager.get_recording_details(recording_id)
         except (FileNotFoundError, ValueError) as error:
@@ -152,14 +150,13 @@ class DataBrowseWindow(QWidget):
         self.show_details(details)
         self.play(image_recording_id)
 
-    def load_rows(self):
+    def load_rows(self) -> list[tuple[list, str, str | None]]:
 
         rows = []
         if self.data_type_input.currentText() == "Samples":
             for sample in self.app_manager.get_movement_samples():
                 values = [sample.movement_name, sample.username, sample.session_id[:8], sample.sample_index,
                           sample.frame_count, sample.recorded_at.replace("T", " ")]
-                image_id = None
                 if sample.image_recording_file:
                     image_id = os.path.splitext(sample.image_recording_file)[0]
                     rows.append((values, sample.recording_id, image_id))
@@ -167,14 +164,13 @@ class DataBrowseWindow(QWidget):
             for pattern in self.app_manager.get_movement_patterns():
                 values = [pattern.movement_name, "", "", "", pattern.frame_count,
                           pattern.registered_at.replace("T", " ")]
-                image_id = None
                 if pattern.image_recording_file:
                     image_id = os.path.splitext(pattern.image_recording_file)[0]
                     recording_id = os.path.splitext(pattern.recording_file)[0]
                     rows.append((values, recording_id, image_id))
         return rows
 
-    def add_row(self, values, recording_id, image_recording_id):
+    def add_row(self, values: list, recording_id: str, image_recording_id: str | None) -> None:
         row = self.sample_table.rowCount()
         self.sample_table.insertRow(row)
         for column, value in enumerate(values):
@@ -185,8 +181,7 @@ class DataBrowseWindow(QWidget):
         first_item.setData(Qt.ItemDataRole.UserRole, recording_id)
         first_item.setData(Qt.ItemDataRole.UserRole + 1, image_recording_id)
 
-
-    def show_details(self, details, message="Select a recording"):
+    def show_details(self, details: RecordingDetails | None, message: str = "Select a recording") -> None:
         self.player.stop()
         if details is None:
             self.btn_open_location.setEnabled(False)
@@ -242,13 +237,13 @@ class DataBrowseWindow(QWidget):
         self.detail_labels["Recorded joints"].setToolTip(", ".join(details.joints))
         self.detail_labels["Tracking quality"].setText(quality)
 
-    def open_file_location(self):
+    def open_file_location(self) -> None:
         if self.selected_recording_id is None:
             return
         path = self.app_manager.recording_repository.get_recording_path(self.selected_recording_id)
         QDesktopServices.openUrl(QUrl.fromLocalFile(os.path.dirname(path)))
 
-    def play(self, image_recording_id):
+    def play(self, image_recording_id: str | None) -> None:
         if image_recording_id is None:
             self.preview_label.clear()
             self.preview_label.setText("No playback recorded")
@@ -265,7 +260,7 @@ class DataBrowseWindow(QWidget):
         else:
             self.preview_label.clear()
 
-    def apply_filters(self):
+    def apply_filters(self) -> None:
         search = self.search_input.text().strip().lower()
         movement = None
         user = None
@@ -298,7 +293,7 @@ class DataBrowseWindow(QWidget):
 
         self.count_label.setText(f"{visible_count} of {self.sample_table.rowCount()} recordings")
 
-    def fill_filter(self, combo, all_text, column):
+    def fill_filter(self, combo: QComboBox, all_text: str, column: int) -> None:
         previous = combo.currentText()
         values = set()
         for row in range(self.sample_table.rowCount()):

@@ -1,6 +1,8 @@
 from dataclasses import dataclass
 
 from domain.recording.skeleton_frame import SkeletonFrame
+
+
 @dataclass
 class SkeletonRecording:
     recording_id: str

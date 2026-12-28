@@ -1,10 +1,13 @@
-from PyQt6.QtWidgets import QDialog, QLineEdit, QComboBox, QSpinBox, QLabel, QFormLayout, QDialogButtonBox, QVBoxLayout
+from PyQt6.QtWidgets import QDialog, QLineEdit, QComboBox, QSpinBox, QLabel, QFormLayout, QDialogButtonBox, QVBoxLayout, \
+    QWidget
 
 from application.app_config import MIN_SAMPLES_PER_SESSION, MAX_SAMPLES_PER_SESSION
+from domain.recording.movement_pattern import MovementPattern
 
 
 class SampleRegistrationForm(QDialog):
-    def __init__(self, patterns, default_sample_count, parent=None):
+    def __init__(self, patterns: list[MovementPattern], default_sample_count: int,
+                 parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setWindowTitle("Record movement samples")
         self.patterns = list(patterns)
@@ -41,7 +44,7 @@ class SampleRegistrationForm(QDialog):
         self.pattern_input.currentIndexChanged.connect(self._update_state)
         self._update_state()
 
-    def _update_state(self):
+    def _update_state(self) -> None:
         pattern = self.get_pattern()
         if pattern is not None:
             self.pattern_info.setText(f"{pattern.description}\n"
@@ -52,14 +55,14 @@ class SampleRegistrationForm(QDialog):
         accept_btn = self.button_box.button(QDialogButtonBox.StandardButton.Ok)
         accept_btn.setEnabled(bool(self.get_username()) and pattern is not None)
 
-    def get_username(self):
+    def get_username(self) -> str:
         return self.username_input.text().strip()
 
-    def get_pattern(self):
+    def get_pattern(self) -> MovementPattern | None:
         index = self.pattern_input.currentIndex()
         if index >= 0 and index < len(self.patterns):
             return self.patterns[index]
         return None
 
-    def get_sample_count(self):
+    def get_sample_count(self) -> int:
         return self.sample_count_input.value()

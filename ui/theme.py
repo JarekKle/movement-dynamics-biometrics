@@ -1,4 +1,5 @@
 from PyQt6.QtGui import QPalette, QColor
+from PyQt6.QtWidgets import QApplication
 
 COLORS = {
     "text": "#dcdcdc",
@@ -47,7 +48,7 @@ QLabel#movementDescriptionLabel {{ font-size: 12pt; color: {COLORS['text']}; pad
 """
 
 
-def apply_dark_theme(app):
+def apply_dark_theme(app: QApplication) -> None:
     app.setStyle("Fusion")
 
     p = QPalette()

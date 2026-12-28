@@ -5,15 +5,21 @@ import time
 from PyQt6.QtCore import QTimer, QObject, pyqtSignal
 
 from application.app_config import RecordingConfig
+from application.json_recording_repository import JsonRecordingRepository
+from domain.movement.joint_position import JointPosition
+from domain.movement.kinect.joint_2d import Joint2D
 from domain.recording.recording_state import RecordingState
+from domain.recording.skeleton_frame import SkeletonFrame
 from domain.recording.skeleton_image_recording import SkeletonImageRecording
 from domain.recording.skeleton_recording import SkeletonRecording
+from sources.source_controller import SourceController
 
 
 class RecordingController(QObject):
     recording_finished = pyqtSignal(object, object)
 
-    def __init__(self, source_controller, repository, parent=None):
+    def __init__(self, source_controller: SourceController, repository: JsonRecordingRepository,
+                 parent: QObject | None = None) -> None:
         super().__init__(parent)
         self.still_frames = 0
         self.still_anchor = None
@@ -36,15 +42,16 @@ class RecordingController(QObject):
         self.last_missing_time = None
         self.configure(RecordingConfig())
 
-        self.sample_rate: float
-        self.countdown_seconds: int
-        self.movement_activity_detection: bool
-        self.still_movement_duration_threshold: float
-        self.joint_movement_threshold: float
-        self.active_joint_ratio_threshold: float
-        self.min_frames: float
-        self.max_missing_seconds: float
-    def configure(self, cfg: RecordingConfig):
+        self.sample_rate = 30
+        self.countdown_seconds = 5
+        self.movement_activity_detection = True
+        self.still_movement_duration_threshold = 2.0
+        self.joint_movement_threshold = 0.1
+        self.active_joint_ratio_threshold = 0.1
+        self.min_frames = 1
+        self.max_missing_seconds = 0.5
+
+    def configure(self, cfg: RecordingConfig) -> None:
         self.sample_rate = cfg.sample_rate
         self.countdown_seconds = cfg.countdown_seconds
         self.movement_activity_detection = cfg.movement_activity_detection
@@ -54,10 +61,11 @@ class RecordingController(QObject):
         self.max_missing_seconds = cfg.max_missing_seconds
         self.min_frames = max(1, round(cfg.min_recording_seconds * cfg.sample_rate))
         self.state_reset_timer.setInterval(int(cfg.result_display_seconds * 1000))
-    def is_recording(self):
+
+    def is_recording(self) -> bool:
         return self.state == RecordingState.RECORDING
 
-    def start_recording(self, metadata=None):
+    def start_recording(self, metadata: dict | None = None) -> None:
         if self.is_recording():
             return
         recording_id = uuid4()
@@ -83,8 +91,7 @@ class RecordingController(QObject):
         self.still_frames = 0
         self.timer.start()
 
-
-    def add_frames(self, frame, joints_2d):
+    def add_frames(self, frame: SkeletonFrame | None, joints_2d: list[Joint2D] | None) -> None:
         if not self.is_recording():
             return
         if frame is None or joints_2d is None:
@@ -105,16 +112,18 @@ class RecordingController(QObject):
         self.add_image_frame(joints_2d)
         if self.movement_activity_detection:
             self.update_stillness(frame)
-            still_frames_limit = round(self.still_movement_duration_threshold*self.sample_rate)
+            still_frames_limit = round(self.still_movement_duration_threshold * self.sample_rate)
             if self.still_frames >= still_frames_limit:
                 self.handle_still_movement()
-    def handle_missing_frame(self):
+
+    def handle_missing_frame(self) -> None:
         curr_time = time.time()
         if self.last_missing_time is None:
             self.last_missing_time = curr_time
         if curr_time - self.last_missing_time >= self.max_missing_seconds:
             self.cancel_recording()
-    def update_stillness(self,frame):
+
+    def update_stillness(self, frame: SkeletonFrame) -> None:
         if self.still_anchor is None:
             self.still_anchor = frame
             self.still_frames = 0
@@ -125,16 +134,19 @@ class RecordingController(QObject):
             self.still_frames = 0
         else:
             self.still_frames += 1
-    def is_frame_time_valid(self):
+
+    def is_frame_time_valid(self) -> bool:
         current_time = time.time() - self.start_time
         if self.next_sample_time == 0:
             return True
         return self.next_sample_time < current_time
-    def get_last_frame(self):
+
+    def get_last_frame(self) -> SkeletonFrame | None:
         if not self.is_recording_empty():
             return self.recording.frames[-1]
         return None
-    def determine_still_movement(self, frame):
+
+    def determine_still_movement(self, frame: SkeletonFrame) -> None:
         old_frame = self.get_last_frame()
         if old_frame is None:
             self.handle_changing_frame()
@@ -142,14 +154,11 @@ class RecordingController(QObject):
         active_ratio = self.calculate_joint_activity(old_frame, frame)
 
         if active_ratio >= self.active_joint_ratio_threshold:
-            # print(f"[CHANGING FRAME] Active ratio: {active_ratio}, still duration: {self.current_still_movement_duration}")
-
             self.handle_changing_frame()
         else:
-            # print(f"[STILL FRAME] Active ratio: {active_ratio}, still duration: {self.current_still_movement_duration}")
-
             self.handle_still_frame()
-    def calculate_joint_activity(self, old_frame, frame):
+
+    def calculate_joint_activity(self, old_frame: SkeletonFrame, frame: SkeletonFrame) -> float:
         joint_count = 0
         active_joints = 0
         for joint_name, new_joint in frame.joints.items():
@@ -164,44 +173,49 @@ class RecordingController(QObject):
             return 1
         return active_joints / joint_count
 
-    def handle_still_frame(self):
+    def handle_still_frame(self) -> None:
         current_time = time.time()
         if self.still_movement_start_time is None:
             self.still_movement_start_time = current_time
         self.current_still_movement_duration = current_time - self.still_movement_start_time
-    def is_still_movement(self):
+
+    def is_still_movement(self) -> bool:
         return self.current_still_movement_duration >= self.still_movement_duration_threshold
-    def handle_changing_frame(self):
+
+    def handle_changing_frame(self) -> None:
         self.still_movement_start_time = None
         self.current_still_movement_duration = 0
         self.last_movement_time = time.time()
-    def handle_still_movement(self):
+
+    def handle_still_movement(self) -> None:
 
         still_frame_count = self.still_frames
         if still_frame_count > 0:
             del self.recording.frames[-still_frame_count:]
-        if len(self.skeleton_image_recording.frames)>0:
+        if len(self.skeleton_image_recording.frames) > 0:
             del self.skeleton_image_recording.frames[-still_frame_count:]
         if len(self.recording.frames) < self.min_frames:
             self.cancel_recording()
         else:
             self.stop_recording()
-    def is_recording_empty(self):
+
+    def is_recording_empty(self) -> bool:
         if self.recording is None:
             return True
         return len(self.recording.frames) == 0
-    def add_frame(self, frame):
+
+    def add_frame(self, frame: SkeletonFrame) -> None:
         self.recording.frames.append(frame)
 
-    def add_image_frame(self, joints_2d):
+    def add_image_frame(self, joints_2d: list[Joint2D]) -> None:
         self.skeleton_image_recording.frames.append(joints_2d)
 
-    def change_state(self, new_state):
+    def change_state(self, new_state: RecordingState) -> None:
         self.state = new_state
         self.source_controller.recording_state = self.state
         self.source_controller.remaining_seconds = self.remaining_seconds
 
-    def stop_recording(self):
+    def stop_recording(self) -> tuple[SkeletonRecording | None, SkeletonImageRecording | None] | None:
         self.timer.stop()
         if self.state == RecordingState.COUNTING_DOWN:
             self.cancel_recording()
@@ -219,18 +233,18 @@ class RecordingController(QObject):
         self.recording_finished.emit(recording, skeleton_image_recording)
         return recording, skeleton_image_recording
 
-    def save_recording(self, recording):
+    def save_recording(self, recording: SkeletonRecording | SkeletonImageRecording) -> None:
         self.repository.save(recording)
 
-    def save_image_recording(self, image_recording):
+    def save_image_recording(self, image_recording: SkeletonImageRecording) -> None:
         self.repository.save(image_recording)
 
-    def cancel_recording(self):
+    def cancel_recording(self) -> None:
         self.timer.stop()
         self.change_state(RecordingState.CANCELLED_RECORDING)
         self.state_reset_timer.start()
 
-    def on_second_passed(self):
+    def on_second_passed(self) -> None:
 
         self.remaining_seconds -= 1
         if self.remaining_seconds > 0:
@@ -245,17 +259,18 @@ class RecordingController(QObject):
         self.timer.stop()
         self.change_state(RecordingState.RECORDING)
 
-    def on_state_reset(self):
+    def on_state_reset(self) -> None:
         self.change_state(RecordingState.NOT_RECORDING)
         self.state_reset_timer.stop()
 
-    def get_recording_status(self):
+    def get_recording_status(self) -> RecordingState:
         return self.state
 
-    def get_recording_countdown_seconds(self):
+    def get_recording_countdown_seconds(self) -> int:
         return self.remaining_seconds
 
-    def calculate_joint_distance(self, prev_joint, curr_joint):
+    @staticmethod
+    def calculate_joint_distance(prev_joint: JointPosition, curr_joint: JointPosition) -> float:
         dx = curr_joint.x - prev_joint.x
         dy = curr_joint.y - prev_joint.y
         dz = curr_joint.z - prev_joint.z

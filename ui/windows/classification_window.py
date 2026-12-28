@@ -3,12 +3,13 @@ from dataclasses import dataclass, replace
 from enum import Enum
 
 from PyQt6.QtCore import Qt, QThread
+from PyQt6.QtGui import QShowEvent
 from PyQt6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QTableWidget, \
     QTableWidgetItem, QAbstractItemView, QHeaderView, QTabWidget, QFormLayout, QScrollArea, QLineEdit, \
     QComboBox, QDoubleSpinBox, QSpinBox, QCheckBox, QListWidget, QListWidgetItem, QMessageBox, QApplication
 
 from biometric.classification_config import ClassificationConfig, BodySegment, Feature, Matching
-from biometric.experiment_runner import Experiment
+from biometric.experiment_runner import Experiment, ExperimentResult
 from threads.experiment_worker import ExperimentWorker
 
 
@@ -26,13 +27,13 @@ class ExperimentEntry:
     experiment_id: int
     experiment: Experiment
     status: ExperimentStatus = ExperimentStatus.READY
-    result: object = None
+    result: ExperimentResult = None
     error: str | None = None
     progress: int = 0
 
 
 class ClassificationWindow(QWidget):
-    def __init__(self, app_manager):
+    def __init__(self, app_manager: "AppManager") -> None:
         super().__init__()
         self.app_manager = app_manager
         self.entries = {}                 # experiment id -> ExperimentEntry
@@ -107,7 +108,6 @@ class ClassificationWindow(QWidget):
         layout.addLayout(bottom_row)
         self.setLayout(layout)
 
-        # One worker thread for the whole window. Experiments wait in its queue.
         self.worker_thread = QThread()
         self.worker = ExperimentWorker(self.app_manager.create_experiment_runner())
         self.worker.moveToThread(self.worker_thread)
@@ -124,7 +124,7 @@ class ClassificationWindow(QWidget):
         self.show_details(None)
 
 
-    def create_configuration_page(self):
+    def create_configuration_page(self) -> QScrollArea:
         page = QWidget()
         form = QFormLayout(page)
 
@@ -187,21 +187,21 @@ class ClassificationWindow(QWidget):
         return scroll_area
 
     @staticmethod
-    def create_enum_combo(enum_class):
+    def create_enum_combo(enum_class: type[Enum]) -> QComboBox:
         combo = QComboBox()
         for member in enum_class:
             combo.addItem(member.value, member)
         return combo
 
     @staticmethod
-    def create_double_spin(minimum, maximum, step, decimals):
+    def create_double_spin(minimum: float, maximum: float, step: float, decimals: int) -> QDoubleSpinBox:
         spin = QDoubleSpinBox()
         spin.setRange(minimum, maximum)
         spin.setSingleStep(step)
         spin.setDecimals(decimals)
         return spin
 
-    def create_results_page(self):
+    def create_results_page(self) -> tuple[QScrollArea, dict[str, QLabel]]:
         page = QWidget()
         form = QFormLayout(page)
         labels = {}
@@ -217,18 +217,18 @@ class ClassificationWindow(QWidget):
         return scroll_area, labels
 
 
-    def showEvent(self, event):
+    def showEvent(self, event: QShowEvent) -> None:
         super().showEvent(event)
         self.fill_movements()
 
-    def shutdown(self):
+    def shutdown(self) -> None:
         if self.worker_thread.isRunning():
             self.worker.shutdown()
             self.worker_thread.quit()
             self.worker_thread.wait()
 
 
-    def fill_movements(self):
+    def fill_movements(self) -> None:
         previous = self.movement_input.currentText()
         self.movement_input.blockSignals(True)
         self.movement_input.clear()
@@ -241,14 +241,14 @@ class ClassificationWindow(QWidget):
         self.movement_input.blockSignals(False)
         self.fill_users(self.movement_input.currentText(), [])
 
-    def get_users_with_samples(self, movement_name):
+    def get_users_with_samples(self, movement_name: str) -> list[str]:
         users = set()
         for sample in self.app_manager.get_movement_samples():
             if sample.movement_name == movement_name:
                 users.add(sample.username)
         return sorted(users)
 
-    def fill_users(self, movement_name, checked_users):
+    def fill_users(self, movement_name: str, checked_users: list[str]) -> None:
         self.users_input.clear()
         for user in self.get_users_with_samples(movement_name):
             item = QListWidgetItem(user)
@@ -259,18 +259,18 @@ class ClassificationWindow(QWidget):
                 item.setCheckState(Qt.CheckState.Unchecked)
             self.users_input.addItem(item)
 
-    def on_movement_changed(self):
+    def on_movement_changed(self) -> None:
         if self.loading_form:
             return
         self.fill_users(self.movement_input.currentText(), [])
 
     @staticmethod
-    def select_combo_data(combo, value):
+    def select_combo_data(combo: QComboBox, value: Enum) -> None:
         index = combo.findData(value)
         if index >= 0:
             combo.setCurrentIndex(index)
 
-    def load_form(self, experiment):
+    def load_form(self, experiment: Experiment) -> None:
         self.loading_form = True
         config = experiment.config
         self.name_input.setText(experiment.name)
@@ -307,7 +307,7 @@ class ClassificationWindow(QWidget):
             self.threshold_input.setValue(config.acceptance_threshold)
         self.loading_form = False
 
-    def read_form(self):
+    def read_form(self) -> Experiment:
         sample_rate = self.sample_rate_input.value()
         if sample_rate == 0:
             sample_rate = None
@@ -346,7 +346,7 @@ class ClassificationWindow(QWidget):
             users=users
         )
 
-    def validate_experiment(self, experiment, experiment_id):
+    def validate_experiment(self, experiment: Experiment, experiment_id: int | None) -> list[str]:
         errors = experiment.config.validate_config()
         if experiment.name == "":
             errors.append("Experiment name can't be empty.")
@@ -358,7 +358,7 @@ class ClassificationWindow(QWidget):
             errors.append("Choose a movement.")
         return errors
 
-    def apply_form(self):
+    def apply_form(self) -> bool:
         entry = self.get_selected_entry()
         if entry is None:
             return False
@@ -377,7 +377,7 @@ class ClassificationWindow(QWidget):
         self.status_label.setText(f"Saved {experiment.name}.")
         return True
 
-    def apply_form_if_editable(self):
+    def apply_form_if_editable(self) -> bool:
         entry = self.get_selected_entry()
         if entry is None or not self.can_run(entry):
             return True
@@ -389,25 +389,25 @@ class ClassificationWindow(QWidget):
             return None
         return self.entries.get(self.selected_experiment_id)
 
-    def find_row(self, experiment_id):
+    def find_row(self, experiment_id: int) -> int:
         for row in range(self.experiment_table.rowCount()):
             item = self.experiment_table.item(row, 0)
             if item is not None and item.data(Qt.ItemDataRole.UserRole) == experiment_id:
                 return row
         return -1
 
-    def get_user_count(self, experiment):
+    def get_user_count(self, experiment: Experiment) -> int:
         if experiment.users:
             return len(experiment.users)
         return len(self.get_users_with_samples(experiment.movement_name))
 
     @staticmethod
-    def get_progress_text(entry):
+    def get_progress_text(entry: ExperimentEntry) -> str:
         if entry.status == ExperimentStatus.RUNNING:
             return f"{entry.progress}%"
         return entry.status.value
 
-    def add_row(self, entry):
+    def add_row(self, entry: ExperimentEntry) -> int:
         row = self.experiment_table.rowCount()
         self.experiment_table.insertRow(row)
         for column in range(len(self.columns)):
@@ -416,7 +416,7 @@ class ClassificationWindow(QWidget):
         self.update_row(entry)
         return row
 
-    def update_row(self, entry):
+    def update_row(self, entry: ExperimentEntry) -> None:
         row = self.find_row(entry.experiment_id)
         if row < 0:
             return
@@ -429,7 +429,7 @@ class ClassificationWindow(QWidget):
         else:
             self.experiment_table.item(row, 3).setToolTip("")
 
-    def on_selection_changed(self):
+    def on_selection_changed(self) -> None:
         selected = self.experiment_table.selectedItems()
         if not selected:
             self.show_details(None)
@@ -437,12 +437,12 @@ class ClassificationWindow(QWidget):
         item = self.experiment_table.item(selected[0].row(), 0)
         self.show_details(self.entries.get(item.data(Qt.ItemDataRole.UserRole)))
 
-    def select_row(self, row):
+    def select_row(self, row: int) -> None:
         self.experiment_table.selectRow(row)
         self.experiment_table.scrollToItem(self.experiment_table.item(row, 0))
 
 
-    def create_entry(self, experiment):
+    def create_entry(self, experiment: Experiment) -> ExperimentEntry:
         entry = ExperimentEntry(self.next_experiment_id, experiment)
         self.next_experiment_id += 1
         self.entries[entry.experiment_id] = entry
@@ -450,7 +450,7 @@ class ClassificationWindow(QWidget):
         self.select_row(row)
         return entry
 
-    def get_unique_name(self, base_name):
+    def get_unique_name(self, base_name: str) -> str:
         names = set()
         for entry in self.entries.values():
             names.add(entry.experiment.name)
@@ -461,7 +461,7 @@ class ClassificationWindow(QWidget):
             number += 1
         return f"{base_name} {number}"
 
-    def add_experiment(self):
+    def add_experiment(self) -> None:
         if self.movement_input.count() == 0:
             QMessageBox.information(self, "No movements", "Register a movement pattern first.")
             return
@@ -474,7 +474,7 @@ class ClassificationWindow(QWidget):
         self.create_entry(experiment)
         self.status_label.setText(f"Added {experiment.name}.")
 
-    def copy_experiment(self):
+    def copy_experiment(self) -> None:
         entry = self.get_selected_entry()
         if entry is None:
             return
@@ -483,7 +483,7 @@ class ClassificationWindow(QWidget):
         self.create_entry(experiment)
         self.status_label.setText(f"Copied {entry.experiment.name}.")
 
-    def remove_experiment(self):
+    def remove_experiment(self) -> None:
         entry = self.get_selected_entry()
         if entry is None:
             return
@@ -495,10 +495,10 @@ class ClassificationWindow(QWidget):
         self.experiment_table.removeRow(row)
 
     @staticmethod
-    def can_run(entry):
+    def can_run(entry: ExperimentEntry) -> bool:
         return entry.status in [ExperimentStatus.READY, ExperimentStatus.FAILED, ExperimentStatus.STOPPED]
 
-    def queue_entry(self, entry):
+    def queue_entry(self, entry: ExperimentEntry) -> bool:
         errors = self.validate_experiment(entry.experiment, entry.experiment_id)
         if errors:
             entry.status = ExperimentStatus.FAILED
@@ -513,7 +513,7 @@ class ClassificationWindow(QWidget):
         self.worker.enqueue(entry.experiment_id, copy.deepcopy(entry.experiment))
         return True
 
-    def run_selected_experiment(self):
+    def run_selected_experiment(self) -> None:
         entry = self.get_selected_entry()
         if entry is None:
             return
@@ -526,7 +526,7 @@ class ClassificationWindow(QWidget):
             self.status_label.setText(f"Queued {entry.experiment.name}.")
         self.show_details(entry)
 
-    def run_all_experiments(self):
+    def run_all_experiments(self) -> None:
         if not self.apply_form_if_editable():
             return
         queued_count = 0
@@ -538,7 +538,7 @@ class ClassificationWindow(QWidget):
         self.status_label.setText(f"Queued {queued_count} experiments.")
         self.show_details(self.get_selected_entry())
 
-    def stop_experiments(self):
+    def stop_experiments(self) -> None:
         for experiment_id in self.worker.clear_queue():
             entry = self.entries.get(experiment_id)
             if entry is not None:
@@ -549,7 +549,7 @@ class ClassificationWindow(QWidget):
         self.show_details(self.get_selected_entry())
 
 
-    def on_experiment_started(self, experiment_id):
+    def on_experiment_started(self, experiment_id: int) -> None:
         entry = self.entries.get(experiment_id)
         if entry is None:
             return
@@ -559,14 +559,14 @@ class ClassificationWindow(QWidget):
         if entry.experiment_id == self.selected_experiment_id:
             self.show_details(entry)
 
-    def on_experiment_progress(self, experiment_id, done, total):
+    def on_experiment_progress(self, experiment_id: int, done: int, total: int) -> None:
         entry = self.entries.get(experiment_id)
         if entry is None or total == 0:
             return
         entry.progress = int(100 * done / total)
         self.update_row(entry)
 
-    def on_experiment_finished(self, experiment_id, result):
+    def on_experiment_finished(self, experiment_id: int, result: ExperimentResult) -> None:
         entry = self.entries.get(experiment_id)
         if entry is None:
             return
@@ -577,7 +577,7 @@ class ClassificationWindow(QWidget):
         if entry.experiment_id == self.selected_experiment_id:
             self.show_details(entry)
 
-    def on_experiment_failed(self, experiment_id, message):
+    def on_experiment_failed(self, experiment_id: int, message: str) -> None:
         entry = self.entries.get(experiment_id)
         if entry is None:
             return
@@ -588,7 +588,7 @@ class ClassificationWindow(QWidget):
         if entry.experiment_id == self.selected_experiment_id:
             self.show_details(entry)
 
-    def on_experiment_stopped(self, experiment_id):
+    def on_experiment_stopped(self, experiment_id: int) -> None:
         entry = self.entries.get(experiment_id)
         if entry is None:
             return
@@ -598,11 +598,11 @@ class ClassificationWindow(QWidget):
         if entry.experiment_id == self.selected_experiment_id:
             self.show_details(entry)
 
-    def on_queue_empty(self):
+    def on_queue_empty(self) -> None:
         self.status_label.setText(self.status_label.text() + " Queue is empty.")
 
 
-    def show_details(self, entry):
+    def show_details(self, entry: ExperimentEntry | None) -> None:
         if entry is None:
             self.selected_experiment_id = None
             self.configuration_page.setEnabled(False)
@@ -627,11 +627,11 @@ class ClassificationWindow(QWidget):
         self.show_results(entry)
 
     @staticmethod
-    def clear_labels(labels):
+    def clear_labels(labels: dict[str, QLabel]):
         for label in labels.values():
             label.setText("-")
 
-    def show_results(self, entry):
+    def show_results(self, entry: ExperimentEntry) -> None:
         self.clear_labels(self.result_labels)
         if entry.error:
             self.result_labels["Error"].setText(entry.error)
