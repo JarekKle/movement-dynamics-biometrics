@@ -63,6 +63,7 @@ class AppManager(QWidget):
         self.setWindowTitle("Movement dynamics biometrics")
 
         self.stack = QStackedWidget()
+        self.stack.setMinimumSize(1, 1)
 
         self.biometric_system = BiometricSystem(self.skeleton_model, src_conf.allow_inferred)
         self.source_controller = SourceController(self.source, self.skeleton_renderer, src_conf.dynamic_tracking,

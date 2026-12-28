@@ -69,7 +69,7 @@ class DataBrowseWindow(QWidget):
         self.preview_label = CameraLabel()
         self.preview_label.setObjectName("cameraView")
         self.preview_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.preview_label.setMinimumSize(320, 180)
+        self.preview_label.setMinimumSize(240, 135)
         self.preview_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
         details_layout.addWidget(self.preview_label, stretch=1)
 
