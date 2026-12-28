@@ -73,7 +73,7 @@ class SourceController:
                 )
         return SkeletonFrame(
             self.frame_number,
-            time.time(),
+            self.source.get_body_frame_timestamp(),
             joint_positions
         )
     def get_display_frame(self, target_size=None):
@@ -153,3 +153,6 @@ class SourceController:
     def set_joint_selection_map(self, joint_selection_map):
         self.joint_selection_map = joint_selection_map
         self.source.joint_selection_map = self.joint_selection_map
+
+    def has_new_body_frame(self) -> bool:
+        return self.source.has_new_body_frame()

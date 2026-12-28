@@ -46,7 +46,7 @@ class ISource(ABC):
     def update(self):
         pass
     @abstractmethod
-    def joint_xyz(self):
+    def joint_xyz(self, joint: Any) -> np.ndarray:
         pass
     @abstractmethod
     def count_tracked_bodies(self):
@@ -63,4 +63,11 @@ class ISource(ABC):
 
     @abstractmethod
     def update_joint_cords(self):
+        pass
+
+    @abstractmethod
+    def has_new_body_frame(self):
+        pass
+    @abstractmethod
+    def get_body_frame_timestamp(self):
         pass

@@ -21,7 +21,11 @@ class KinectSource(ISource):
         self._last_body_frame = None
         self._last_color_frame = None
         self.joint_selection_map = None
-    def __enter__(self):
+        self._last_body_frame_time = None
+        self._new_body_frame = False
+        self._body_frame_timestamp = None
+
+    def __enter__(self) -> KinectSource:
         self.open()
         return self
 
@@ -45,6 +49,9 @@ class KinectSource(ISource):
             self._kinect.close()
             self._kinect = None
         self._running = False
+        self._last_body_frame_time = None
+        self._new_body_frame = False
+        self._body_frame_timestamp = None
 
     def stop(self):
         if self.is_opened():
@@ -69,8 +76,16 @@ class KinectSource(ISource):
     def read_body(self):
         if not self.is_opened() or not self.is_running():
             return None
-        if self._kinect.has_new_body_frame():
-            self._last_body_frame = self._kinect.get_last_body_frame()
+        frame_time = self._kinect._last_body_frame_time
+        if frame_time == self._last_body_frame_time:
+            return None
+        body_frame = self._kinect.get_last_body_frame()
+        if body_frame is None:
+            return None
+        self._last_body_frame = body_frame
+        self._last_body_frame_time = frame_time
+        self._body_frame_timestamp = time.time()
+        self._new_body_frame = True
         return None
 
     def read_color(self):
@@ -91,6 +106,7 @@ class KinectSource(ISource):
         if not self.is_available():
             self._last_body_frame = None
             self._last_color_frame = None
+            self._new_body_frame = False
             return
         self.read_color()
         self.read_body()
@@ -117,6 +133,8 @@ class KinectSource(ISource):
         if not self.is_opened() or not self.is_running():
             return None
         if self._last_body_frame is not None:
+            if self.count_tracked_bodies() > 1:
+                return None
             for i in range(self._kinect.max_body_count):
 
                 body = self._last_body_frame.bodies[i]
@@ -165,3 +183,9 @@ class KinectSource(ISource):
                     y = joints[joint].Position.y
                     z = joints[joint].Position.z
                     self._joint_cords[joint] = self.joint_xyz(joints[joint])
+
+    def has_new_body_frame(self) -> bool:
+        return self._new_body_frame
+
+    def get_body_frame_timestamp(self) -> float | None:
+        return self._body_frame_timestamp

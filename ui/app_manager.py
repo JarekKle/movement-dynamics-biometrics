@@ -223,12 +223,14 @@ class AppManager(QWidget):
         """
         new_frame = self.source_controller.update_frame(self.config.source_config.dynamic_tracking, target_size)
         if self.recording_controller.is_recording():
-            body = self.source_controller.get_joints_as_skeleton_frame()
-            if not self.config.source_config.dynamic_tracking:
-                self.source_controller.get_joints_data()
-            joints_2d = self.source_controller.get_joints_2d_selected()
-            self.recording_controller.add_frames(body, joints_2d)
-
+            if self.source_controller.has_new_body_frame():
+                body = self.source_controller.get_joints_as_skeleton_frame()
+                if not self.config.source_config.dynamic_tracking:
+                    self.source_controller.get_joints_data()
+                joints_2d = self.source_controller.get_joints_2d_selected()
+                self.recording_controller.add_frames(body, joints_2d)
+            else:
+                self.recording_controller.add_frames(None, None)
         return new_frame
 
     def get_normalized_joints(self):
