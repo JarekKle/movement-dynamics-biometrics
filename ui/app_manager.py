@@ -317,6 +317,7 @@ class AppManager(QWidget):
         self.skeleton_renderer.configure(src_conf.allow_inferred)
         self.recording_repository.set_directory(str(resolve_data_path(rec_conf.directory)))
         self.movement_pattern_repository.set_directory(str(resolve_data_path(rec_conf.directory)))
+        self.movement_sample_repository.set_directory(str(resolve_data_path(rec_conf.directory)))
         self.validate_sample_index()
         self.recording_controller.configure(rec_conf)
         windows = [self.movement_testing_window, self.registration_window]
